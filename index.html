@@ -769,12 +769,13 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
   function lineChart(el, labels, series, opts) {
     const W = Math.max(300, Math.round(el.clientWidth || 720)), H = W < 520 ? 230 : 300, L = 64, R = 20, T = 16, B = 34;
     const vals = series.flatMap(s => s.values).filter(v => v != null);
-    let lo = Math.min(0, ...vals), hi = Math.max(...vals, 1);
+    if (!vals.length) { el.innerHTML = '<div class="empty">Grafik muncul setelah saldo akhir bulan pertama diisi di layar Gajian.</div>'; return; }
+    let lo = Math.min(0, ...vals), hi = Math.max(...vals, lo + 100000);
     const step = niceStep((hi - lo) / 4); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
     const X = i => L + (labels.length === 1 ? 0 : i * (W - L - R) / (labels.length - 1));
     const Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
     let g = '';
-    for (let v = lo; v <= hi + 1; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 10}" y="${Y(v) + 4}" text-anchor="end" font-size="11.5" fill="var(--ink-3)">${rpShort(v)}</text>`;
+    for (let v = lo; v <= hi + step / 2; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 10}" y="${Y(v) + 4}" text-anchor="end" font-size="11.5" fill="var(--ink-3)">${rpShort(v)}</text>`;
     const named = labels.map((l, i) => l ? i : -1).filter(i => i >= 0), skip = Math.max(1, Math.ceil(named.length * 34 / (W - L - R)));
     named.forEach((i, n) => { const l = labels[i]; if (n % skip === 0) g += `<text x="${X(i)}" y="${H - 10}" text-anchor="middle" font-size="11.5" fill="var(--ink-3)">${l}</text>`; });
     const pts = s => s.values.map((v, i) => v == null ? null : [X(i), Y(v)]);
@@ -942,7 +943,7 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
       const ccUse = ccUsageAt(CUR);
       const lastClosed = (() => { for (let k = addM(CUR, -1), n = 0; n < 24; k = addM(k, -1), n++) { if (S.months[k] && totalAt(k, true) != null && totalAt(addM(k, -1), true) != null) return k; } return null; })();
       $view.innerHTML = `${sampleBar()}
-        <div class="head"><div><h1>Halo, ini posisi keuanganmu</h1><p class="sub">Saldo per ${lb.month ? labelM(lb.month) : '-'}. Gajian berikutnya tanggal ${S.settings.payday}.</p></div>
+        <div class="head"><div><h1>Halo, ini posisi keuanganmu</h1><p class="sub">${lb.month ? 'Saldo per ' + labelM(lb.month) : 'Saldo belum diisi'}. Gajian berikutnya tanggal ${S.settings.payday}.</p></div>
           <a class="btn primary" href="#gajian">Buka gajian ${BULAN[TODAY.getMonth()]}</a></div>
         <div class="grid3">
           <div class="card kpi"><div class="label">Total simpanan</div><div class="val num">${rp(total)}</div><div class="note">Tabungan, deposito, dan investasi di ${S.accounts.length} akun</div></div>
@@ -951,7 +952,7 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
         </div>
         ${safeCard()}
         <div class="grid2">
-          <div class="card"><div class="card-h"><h2>Pertumbuhan simpanan ${chartY}</h2><span class="muted num">${growth >= 0 ? 'Naik' : 'Turun'} ${rp(Math.abs(growth))} sejak ${BLN[startIdx] || '-'}</span></div>
+          <div class="card"><div class="card-h"><h2>Pertumbuhan simpanan ${chartY}</h2><span class="muted num">${startIdx < 0 ? '' : startIdx === lastIdx ? 'Mulai tercatat ' + BLN[startIdx] : (growth >= 0 ? 'Naik ' : 'Turun ') + rp(Math.abs(growth)) + ' sejak ' + BLN[startIdx]}</span></div>
             <div class="legend" style="margin-bottom:8px"><span><i style="background:var(--series-1)"></i>Total simpanan</span><span><i style="background:var(--series-2)"></i>Real saving</span><span><i class="band"></i>Beban masa depan</span></div>
             <div class="chart-wrap" id="ch1"></div>
             <div style="margin-top:8px"><a class="btn sm ghost" href="#tahunan">Lihat detail per tahun →</a></div></div>
@@ -1064,7 +1065,7 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
         <div class="head"><div><h1>Pertumbuhan simpanan</h1><p class="sub">Dari saldo akhir yang kamu isi setiap bulan.</p></div>
           <div class="scroll-x" style="max-width:100%"><div class="seg" role="group" aria-label="Pilih tahun">${years.length > 1 ? `<button class="${all ? 'on' : ''}" data-act="year" data-v="semua">Semua</button>` : ''}${years.slice().reverse().map(y => `<button class="${y === year ? 'on' : ''}" data-act="year" data-v="${y}">${y}</button>`).join('')}</div></div></div>
         <div class="grid3">
-          <div class="card kpi"><div class="label">Simpanan ${idx.length ? BLN[parseYM(ys.months[idx[idx.length - 1]]).m - 1] + ' ' + parseYM(ys.months[idx[idx.length - 1]]).y : ''}</div><div class="val num">${rp(last)}</div></div>
+          <div class="card kpi"><div class="label">Simpanan ${!idx.length ? title : BLN[parseYM(ys.months[idx[idx.length - 1]]).m - 1] + ' ' + parseYM(ys.months[idx[idx.length - 1]]).y}</div><div class="val num">${rp(last)}</div></div>
           <div class="card kpi"><div class="label">Pertumbuhan ${title}</div><div class="val num ${growth < 0 ? 'neg' : ''}">${growth >= 0 ? '+' : ''}${rp(growth)}</div><div class="note">${prevEnd != null ? 'Dibanding akhir ' + (year - 1) : all ? 'Sejak bulan pertama tercatat' : 'Dibanding awal tahun'}${base ? ', ' + (growth >= 0 ? 'naik ' : 'turun ') + Math.abs(Math.round(growth / base * 100)) + '%' : ''}</div></div>
           <div class="card kpi"><div class="label">Real saving terakhir</div><div class="val num">${rp(realLast)}</div></div>
         </div>
