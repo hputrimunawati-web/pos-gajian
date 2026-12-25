@@ -1040,18 +1040,43 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
     });
     return out.sort((a, b) => a.at - b.at);
   }
+  /* Total tagihan gajian berikutnya: pemakaian kartu yang akan ditagih + cicilan yang dibayar terpisah.
+     Kalau bulan ini belum dimulai, yang berikutnya adalah bulan ini. */
+  function nextBills() {
+    const m = S.months[CUR] ? addM(CUR, 1) : CUR, items = [], kosong = [], ikut = []; let teman = 0;
+    S.cards.filter(kept).forEach(c => {
+      const u = cardUse(c.id, addM(m, -1)); if (!u) { kosong.push(c.name); return; }
+      if (u.n) items.push({ name: c.name, n: u.n });
+      const t = (S.months[u.m].tl || {})[c.id]; teman += t && t.n || 0;
+    });
+    S.cicilan.filter(kept).forEach(c => { const st = cicilanState(c, m); if (st.active) st.via ? ikut.push(c.name + ' sudah di dalam ' + st.card.name) : items.push({ name: c.name, n: st.per }); });
+    return { m, items, kosong, ikut, teman, total: sum(items, x => x.n) };
+  }
+  function nextBillsRow() {
+    const b = nextBills(); if (!b.items.length && !b.kosong.length) return '';
+    const note = [b.items.length > 1 ? b.items.map(x => `${esc(x.name)} ${rp(x.n)}`).join(' + ') + '.' : '', b.ikut.length ? esc(b.ikut.join(', ')) + '.' : '', b.teman ? `${rp(b.teman)} di antaranya uang teman.` : '', b.kosong.length ? `Belum termasuk ${esc(b.kosong.join(', '))}, isi dulu pemakaian berjalannya di Gajian.` : ''].filter(Boolean).join(' ');
+    return `<div id="next-bills" style="border-top:2px solid var(--line);margin-top:4px;padding-top:12px"><div class="row" style="justify-content:space-between;flex-wrap:wrap"><b>Total tagihan ${labelM(b.m)}</b><b class="num" style="font-size:18px">${rp(b.total)}</b></div>${note ? `<p class="muted num" style="margin:4px 0 0">${note}</p>` : ''}</div>`;
+  }
+  // Pos berjenis Kebutuhan bulan ini. Sebelum bulannya dimulai, pakai nominal dari Pengaturan
+  function needsCard() {
+    const r = S.months[CUR], list = (r ? posAt(CUR) : activePos(S, CUR)).map(p => ({ p, a: r && r.alloc[p.id] })).filter(x => typeOf(x.p, x.a) === 'kebutuhan').map(x => ({ name: x.p.name, n: x.a ? x.a.amount : x.p.amount }));
+    return `<div class="card" id="needs"><div class="card-h"><h2>Pos kebutuhan ${BULAN[parseYM(CUR).m - 1]}</h2><span class="chip num">${list.length} pos</span></div>
+      ${list.length ? `<div class="leak">${list.map(x => `<span style="overflow-wrap:anywhere">${esc(x.name)}</span><span class="num" style="text-align:right">${rp(x.n)}</span>`).join('')}<span class="tot">Total kebutuhan</span><span class="tot num" style="text-align:right">${rp(sum(list, x => x.n))}</span></div>` : '<p class="muted" style="margin:0">Belum ada pos berjenis Kebutuhan.</p>'}
+      <div style="margin-top:12px"><a class="btn sm" href="#${r ? 'gajian' : 'atur'}">Ubah pos</a></div></div>`;
+  }
   function dueCard() {
     const list = dueList(), empty = S.cards.filter(c => kept(c) && !c.dueDay).concat(S.cicilan.filter(c => { const st = cicilanState(c, CUR); return kept(c) && !c.dueDay && st.active && !st.via; }));
     if (!list.length && !empty.length) return '';
     return `<div class="card"><div class="card-h"><h2>Jatuh tempo terdekat</h2><a class="btn sm ghost" href="#simpanan">Atur tanggal</a></div>
       <div class="dues">${list.map(x => `<div><span class="when num">${x.month || x.at.getDate() + ' ' + BLN[x.at.getMonth()]}</span><span><b>${esc(x.name)}</b>${x.sub ? `<div class="muted">${x.sub}</div>` : ''}${x.late ? `<div class="over">Lewat ${x.late} hari, belum dicentang</div>` : ''}</span><span style="text-align:right"><b class="num">${x.amount == null ? 'Belum diisi' : rp(x.amount)}</b>${x.pos ? `<div><button class="btn sm" style="margin-top:4px" data-act="pay" data-id="${x.pos.id}" data-v="${x.m}">Sudah dibayar</button></div>` : ''}</span></div>`).join('')}</div>
-      ${empty.length ? `<p class="muted" style="margin:8px 0 0">Belum ada tanggalnya: ${empty.map(c => esc(c.name)).join(', ')}.</p>` : ''}</div>`;
+      ${empty.length ? `<p class="muted" style="margin:8px 0 0">Belum ada tanggalnya: ${empty.map(c => esc(c.name)).join(', ')}.</p>` : ''}${nextBillsRow()}</div>`;
   }
 
   /* ---------- Batas aman tabungan (bisa dimatikan di Pengaturan) ---------- */
   function safeCard() {
     if (!S.settings.bantalan) return '';
-    const last = monthsTo(CUR).slice(-3);
+    // Bulan lama yang tidak ada centangnya sama sekali dianggap tidak dipakai, supaya rata-ratanya tidak turun
+    const last = monthsTo(CUR).filter(k => k === CUR || posAt(k).some(p => S.months[k].alloc[p.id].done)).slice(-3);
     const avg = f => last.length ? sum(last, k => sum(posAt(k).filter(p => f(typeOf(p, S.months[k].alloc[p.id]))), p => S.months[k].alloc[p.id].amount)) / last.length : 0;
     const hidup = avg(t => !SIMPAN.includes(t)), setor = avg(t => t === 'tabungan');
     const punya = sumBalBy(lastBalances(CUR).balances, a => a.type === 'tabungan'), beban = bebanAt(CUR), tab = Math.max(0, punya - beban);
@@ -1061,7 +1086,7 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
       <div class="val">Tabunganmu cukup untuk hidup ${bulan.toLocaleString('id-ID', { maximumFractionDigits: 1 })} bulan tanpa gaji</div>
       <div class="prog" style="margin:14px 0 10px"><span style="width:${Math.min(100, tab / batas * 100)}%"></span></div>
       <p style="margin:0">${bebas >= 0 ? `<b class="num">${rp(bebas)}</b> ada di atas batas aman ${S.settings.aman} bulan. Uang ini bebas dipakai untuk apa pun tanpa rasa bersalah, tanpa perlu bikin pos.` : `Kurang <b class="num">${rp(-bebas)}</b> untuk sampai batas aman ${S.settings.aman} bulan.${setor > 0 ? ` Dengan setoran sekarang, kira-kira ${n} bulan lagi.` : ''}`}</p>
-      <p class="muted" style="margin:6px 0 0">Tabungan ${rp(punya)} dikurangi beban ${rp(beban)}. Biaya hidup dihitung ${rp(hidup)} per bulan, dari rata-rata pos selain tabungan, deposito, dan investasi di ${last.length} bulan terakhir.</p></div>`;
+      <p class="muted" style="margin:6px 0 0">Tabungan ${rp(punya)} dikurangi beban ${rp(beban)}. Biaya hidup dihitung ${rp(hidup)} per bulan, dari rata-rata pos selain tabungan, deposito, dan investasi di ${last.map(k => BLN[parseYM(k).m - 1]).join(', ')}.</p></div>`;
   }
 
   /* ---------- Formulir tambah dan ubah ---------- */
@@ -1216,10 +1241,12 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
         </div>
         ${safeCard()}
         <div class="grid2">
+          <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
           <div class="card"><div class="card-h"><h2>Pertumbuhan simpanan ${chartY}</h2><span class="muted num">${startIdx < 0 ? '' : startIdx === lastIdx ? 'Mulai tercatat ' + BLN[startIdx] : (growth >= 0 ? 'Naik ' : 'Turun ') + rp(Math.abs(growth)) + ' sejak ' + BLN[startIdx]}</span></div>
             <div class="legend" style="margin-bottom:8px"><span><i style="background:var(--series-1)"></i>Total simpanan</span><span><i style="background:var(--series-2)"></i>Real saving</span><span><i class="band"></i>Beban masa depan</span></div>
             <div class="chart-wrap" id="ch1"></div>
             <div style="margin-top:8px"><a class="btn sm ghost" href="#tahunan">Lihat detail per tahun →</a></div></div>
+            ${needsCard()}</div>
           <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
             ${dueCard()}
             <div class="card"><div class="card-h"><h2>Checklist ${BULAN[TODAY.getMonth()]}</h2><span class="chip num">${done} dari ${items.length} pos beres</span></div>
