@@ -151,13 +151,16 @@ textarea { width: 100%; min-height: 120px; font: 12px/1.4 ui-monospace, Menlo, m
   .grid3, .grid2 { grid-template-columns: 1fr; }
   .alloc-sum b { font-size: 16px; }
   input.money { width: 120px; }
+  .extra { padding-left: 0; }
+  .opt, .link { min-height: 40px; }
   input, select, textarea { font-size: 16px; }
   .btn, .btn.sm, .seg button { min-height: 40px; }
   .btn.sm.ghost { min-width: 40px; justify-content: center; }
   .item > .check { position: relative; }
   .item > .check::after { content: ""; position: absolute; inset: -10px; }
-  .item.pos-row { grid-template-columns: minmax(0,1fr) 128px 40px !important; }
-  .item.pos-row > input:first-child { grid-column: 1 / -1; }
+  .item.pos-row { grid-template-columns: minmax(0,1fr) 128px auto !important; }
+  .item.pos-row > :first-child { grid-column: 1 / -1; }
+  .item.pos-row > .chip { justify-self: start; }
   .item.pos-row > input.money { width: 128px; }
 }
 @media (max-width: 420px) { nav a { font-size: 10.5px; padding: 6px 4px; } .alloc-sum { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px 12px; } .alloc-sum div:last-child { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; } .toast { width: max-content; max-width: calc(100vw - 32px); } .kpi .val { font-size: 25px; } .card { padding: 16px; } .leak-cols { grid-template-columns: 1fr !important; } }
@@ -182,6 +185,29 @@ textarea.note { font: inherit; font-size: 16px; min-height: 76px; background: va
 .safe .prog { height: 12px; }
 .safe .val { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; }
 input.day { width: 68px; text-align: center; }
+.hitung { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 12px; font-size: 14px; border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.hitung .tot { font-weight: 700; border-top: 1px solid var(--line); padding-top: 6px; }
+.opt { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); padding: 4px 0; cursor: pointer; }
+.opt input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+.extra { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-left: 40px; }
+.extra:empty { display: none; }
+.extra.flush { padding-left: 0; }
+.extra .money { width: 120px; }
+.link { font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); background: none; border: 0; padding: 4px 0; cursor: pointer; }
+.sortrow { display: grid; grid-template-columns: 40px minmax(0,1fr) auto; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); background: var(--surface); }
+.sortrow:first-child { border-top: 0; }
+.sortrow.drag { box-shadow: 0 6px 20px rgba(0,0,0,.18); border-radius: 10px; position: relative; z-index: 2; }
+.grip { touch-action: none; cursor: grab; font-size: 20px; line-height: 1; color: var(--ink-3); background: none; border: 0; min-height: 40px; user-select: none; -webkit-user-select: none; }
+dialog { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 20px; }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+dialog form { display: grid; gap: 14px; margin-top: 14px; }
+.field { display: grid; gap: 5px; font-weight: 600; font-size: 14px; }
+.field input, .field select { width: 100%; font-weight: 400; text-align: left; }
+.field small { font-weight: 400; color: var(--ink-3); font-size: 13px; }
+.preview { background: var(--accent-soft); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.preview:empty { display: none; }
+.modes { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 0; }
+.modes legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
 .sync { font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 10px; background: var(--surface-2); color: var(--ink-2); max-width: 1040px; margin: 0 auto 14px; }
 .sync.bad { background: var(--crit-soft); color: var(--crit); }
 @media (prefers-reduced-motion: no-preference) { .prog > span, .bar span { transition: width .3s ease; } }
@@ -201,6 +227,7 @@ input.day { width: 68px; text-align: center; }
   </nav>
   <main><div class="sync" id="sync" role="status" hidden></div><div class="wrap" id="view"></div></main>
 </div>
+<dialog id="dlg" aria-labelledby="dlg-t"></dialog>
 <div class="toast" id="toast" hidden></div>
 
 <script type="text/plain" id="gs">
@@ -425,7 +452,11 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
   }
   function uid() { return Math.random().toString(36).slice(2, 9); }
   function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-  function toNum(v) { return Number(String(v).replace(/[^\d-]/g, '')) || 0; }
+  function toNum(v) {
+    let t = String(v).trim().replace(/,\d{0,2}$/, '');                       // 1.358.120,00
+    if (/,\d{3}/.test(t)) t = t.replace(/\.\d{2}$/, '');                     // 1,358,120.00
+    return Number(t.replace(/[^\d-]/g, '')) || 0;
+  }
 
   /* ---------- Sample data ---------- */
   function seed() {
@@ -707,36 +738,106 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
     if (store && loaded && !document.body.classList.contains('locked')) store.read().catch(e => { if (e && e.code === 'auth') { setToken(''); pinScreen(); } });
   });
 
+  /* ---------- Hitungan ----------
+     Akun, pos, cicilan, dan kartu yang dihapus tidak dibuang kalau pernah dipakai di bulan lama:
+     `arsip` = bulan mulai tidak tampil, `stop` = bulan mulai tidak dihitung sebagai beban.
+     cicilan.hist menyimpan nominal/tenor lama: [{ sampai, perBulan, tenor, cardId }], urut dari yang paling lama. */
+  const live = (x, m) => !x.arsip || m < x.arsip;
+  const kept = x => !x.arsip && !x.stop;
+  const sum = (list, f) => list.reduce((a, x) => a + (f(x) || 0), 0);
+  function termAt(c, m) { return (c.hist || []).find(h => m <= h.sampai) || c; }
   function cicilanState(c, m) {
-    const d = diffM(m, c.start);
-    if (d < 0) return { active: false, sisa: 0, ke: 0 };
-    const ke = d + 1;
-    return { active: ke <= c.tenor, sisa: Math.max(0, c.tenor - ke), ke: Math.min(ke, c.tenor) };
+    const t = termAt(c, m), ke = diffM(m, c.start) + 1, per = t.perBulan, tenor = t.tenor;
+    if (ke < 1) return { active: false, sisa: 0, ke: 0, per, tenor, via: false };
+    const card = t.cardId && S.cards.find(k => k.id === t.cardId && live(k, m));
+    return { active: ke <= tenor && live(c, m), sisa: Math.max(0, tenor - ke), ke: Math.min(ke, tenor), per, tenor, via: !!card, card };
   }
   function activeCicilan(st, m) { return st.cicilan.filter(c => cicilanState(c, m).active); }
+  // Pos yang perlu dibagi uang bulan itu. Cicilan yang ikut tagihan kartu tidak termasuk: uangnya keluar lewat tagihan.
   function activePos(st, m) {
-    return st.pos.filter(p => !p.cicilanId || (st.cicilan.find(c => c.id === p.cicilanId) && cicilanState(st.cicilan.find(c => c.id === p.cicilanId), m).active));
+    return st.pos.filter(p => {
+      if (!live(p, m)) return false;
+      if (!p.cicilanId) return true;
+      const c = st.cicilan.find(q => q.id === p.cicilanId), t = c && cicilanState(c, m);
+      return !!t && t.active && !t.via;
+    });
   }
-  function ccUsageAt(m) {
-    for (let k = m, n = 0; n < 60; k = addM(k, -1), n++) { const r = S.months[k]; if (r && r.ccUsage && Object.keys(r.ccUsage).length) return r.ccUsage; }
-    return {};
+  // Pos yang tercatat di bulan itu, termasuk yang sekarang sudah diarsipkan
+  function posAt(m) { const r = S.months[m]; return r ? S.pos.filter(p => r.alloc[p.id] && (p.cicilanId ? activePos(S, m).includes(p) : true)) : []; }
+  const budgetOf = (p, a) => a && a.b != null ? a.b : p.amount;
+  const typeOf = (p, a) => a && a.t || p.type;
+  const SIMPAN = ['tabungan', 'deposito', 'investasi'];
+
+  /* Kartu kredit: pemakaian berjalan bulan ini jadi tagihan bulan berikutnya, jadi berhenti dihitung begitu tagihannya tercatat */
+  function cardPos(id) { return S.pos.find(p => p.cardId === id); }
+  function cardUse(id, m) {
+    const p = cardPos(id);
+    for (let k = m, n = 0; n < 60; k = addM(k, -1), n++) {
+      const r = S.months[k]; if (!r) continue;
+      if (r.ccUsage && r.ccUsage[id] != null) return { n: r.ccUsage[id], m: k };
+      if (p && r.alloc[p.id]) return null;
+    }
+    return null;
   }
-  function ccDebt(m) { const u = ccUsageAt(m); return (S.cards || []).reduce((a, c) => a + (u[c.id] || 0), 0); }
-  function ccOver(m) { const r = S.months[m]; if (!r) return 0; return S.pos.filter(p => p.cardId && r.alloc[p.id]).reduce((a, p) => a + Math.max(0, r.alloc[p.id].amount - p.amount), 0); }
-  function plannedSaving(m) { const r = S.months[m]; if (!r) return 0; return S.pos.filter(p => ['tabungan','deposito','investasi'].includes(p.type) && r.alloc[p.id]).reduce((a, p) => a + r.alloc[p.id].amount, 0); }
-  function bebanCicilan(m) {
-    return S.cicilan.reduce((a, c) => {
-      const st = cicilanState(c, m);
-      if (diffM(m, c.start) < 0) return a;
-      const sisa = S.settings.horizon === '12' ? Math.min(st.sisa, 12) : st.sisa;
-      return a + sisa * c.perBulan;
-    }, 0);
+  const backed = (t, m) => t && t.n && t.back && t.back <= m ? t.n : 0;
+  function monthsTo(m) { return Object.keys(S.months).filter(k => k <= m).sort(); }
+  function billsUnpaid(id, m) {
+    const p = cardPos(id); if (!p) return 0;
+    return sum(monthsTo(m), k => { const a = S.months[k].alloc[p.id]; return a && !a.done ? Math.max(0, a.amount - backed(a.tl, m)) : 0; });
   }
+  function useDebt(id, m) { const u = cardUse(id, m); return u ? Math.max(0, u.n - backed((S.months[u.m].tl || {})[id], m)) : 0; }
+  const cardsAt = m => S.cards.filter(c => live(c, m) && !(c.stop && m >= c.stop));
+  function ccDebt(m) { return sum(cardsAt(m), c => billsUnpaid(c.id, m) + useDebt(c.id, m)); }
+  function ccOver(m) { const r = S.months[m]; return sum(posAt(m).filter(p => p.cardId), p => { const a = r.alloc[p.id]; return Math.max(0, a.amount - (a.tl && a.tl.n || 0) - budgetOf(p, a)); }); }
+  function plannedSaving(m) { const r = S.months[m]; return sum(posAt(m).filter(p => SIMPAN.includes(typeOf(p, r.alloc[p.id]))), p => r.alloc[p.id].amount); }
+
+  // Cicilan yang sudah waktunya tapi belum dicentang. Bulan lama yang tidak pernah tercatat dianggap lunas.
+  function cicUnpaid(c, m) {
+    const p = S.pos.find(q => q.cicilanId === c.id); let total = 0;
+    for (let k = c.start; k <= m; k = addM(k, 1)) {
+      const st = cicilanState(c, k); if (!st.active || st.via) continue;
+      const a = p && S.months[k] && S.months[k].alloc[p.id];
+      if (a ? !a.done : k === m && m >= CUR) total += st.per;
+    }
+    return total;
+  }
+  const cicAt = m => S.cicilan.filter(c => m >= c.start && live(c, m) && !(c.stop && m >= c.stop));
+  // Sisa kali bayar setelah bulan m yang belum masuk angka lain
+  function cicLeft(c, m) {
+    const st = cicilanState(c, m), r = S.months[m];
+    const inUse = st.via && r && r.ccUsage && r.ccUsage[st.card.id] != null ? 1 : 0;   // bulan depan sudah ada di pemakaian berjalan
+    const n = Math.max(0, st.sisa - inUse);
+    return S.settings.horizon === '12' ? Math.min(n, 12) : n;
+  }
+  function bebanCicilan(m) { return sum(cicAt(m), c => cicLeft(c, m) * cicilanState(c, m).per + cicUnpaid(c, m)); }
   function bebanAt(m) { return bebanCicilan(m) + ccDebt(m); }
+  function unpaidNow(m) { return sum(cicAt(m), c => cicUnpaid(c, m)) + sum(cardsAt(m), c => billsUnpaid(c.id, m)); }
+
+  /* Nalangin teman: { n: nominal, back: bulan uangnya balik, pre: sudah termasuk di sisa uang }.
+     Di tagihan: rec.alloc[pos].tl. Di pemakaian berjalan: rec.tl[kartu], disalin ke tagihan saat bulan berikutnya dimulai. */
+  function talangs() {
+    const out = [];
+    Object.keys(S.months).sort().forEach(m => {
+      const r = S.months[m];
+      S.pos.forEach(p => { const a = p.cardId && r.alloc[p.id]; if (a && a.tl && a.tl.n) out.push({ m, bill: m, cardId: p.cardId, key: 'a:' + p.id, t: a.tl }); });
+      if (!S.months[addM(m, 1)]) for (const id in r.tl || {}) if (r.tl[id].n && S.cards.some(c => c.id === id)) out.push({ m, bill: addM(m, 1), cardId: id, key: 'u:' + id, t: r.tl[id] });
+    });
+    return out;
+  }
+  const owed = (m, id) => sum(talangs().filter(x => x.m <= m && !x.t.back && (!id || x.cardId === id)), x => x.t.n);
+
+  /* Uang harian bulan itu: sisa bulan lalu + pemasukan + uang teman yang balik - yang sudah dicentang */
+  function money(m) {
+    const r = S.months[m], list = posAt(m), T = talangs().filter(x => x.t.back === m), a = p => r.alloc[p.id], pre = p => a(p).done && a(p).pre;
+    const inc = sum(r.incomes, x => x.amount), sisa = r.sisa || 0, balik = sum(T.filter(x => !x.t.pre), x => x.t.n), titip = sum(T.filter(x => x.bill > m), x => x.t.n);
+    const bagi = sum(list.filter(p => !pre(p)), p => a(p).amount), bayar = sum(list.filter(p => a(p).done && !pre(p)), p => a(p).amount), ada = sisa + inc + balik;
+    return { list, inc, sisa, balik, titip, bagi, bayar, ada, left: ada - bagi - titip, kini: ada - bayar, done: list.filter(p => a(p).done).length };
+  }
+
   function hasBalance(m) { const r = S.months[m]; return !!r && Object.keys(r.balances || {}).length > 0; }
   // Akun yang bulan itu belum diisi memakai saldo terakhirnya, supaya total tidak terlihat anjlok
   function lastBalances(m) {
-    const balances = {}; let month = null, need = S.accounts.map(a => a.id);
+    const balances = {}; let month = null, need = S.accounts.filter(a => live(a, m)).map(a => a.id);
     for (let k = m, n = 0; n < 60 && need.length; k = addM(k, -1), n++) {
       if (!hasBalance(k)) continue;
       month = month || k; const b = S.months[k].balances;
@@ -745,21 +846,61 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
     return { month, balances };
   }
   function totalAt(m, exact) { return exact && !hasBalance(m) ? null : sumBal(lastBalances(m).balances); }
-  function sumBal(b) { return S.accounts.reduce((a, acc) => a + (b[acc.id] || 0), 0); }
-  function sumBalBy(b, f) { return S.accounts.filter(f).reduce((a, acc) => a + (b[acc.id] || 0), 0); }
+  function sumBal(b) { return sum(S.accounts, a => b[a.id]); }
+  function sumBalBy(b, f) { return sum(S.accounts.filter(f), a => b[a.id]); }
+  // Saldo awal akun yang baru dicatat bukan hasil menabung
+  function opening(from, to) {
+    const x = lastBalances(from).balances, y = lastBalances(to).balances;
+    return sum(S.accounts.filter(a => x[a.id] == null && y[a.id] != null), a => a.awal != null ? a.awal : y[a.id]);
+  }
+  function grown(from, to) { return totalAt(to) - totalAt(from) - opening(from, to); }
+
+  const monthly = (x, i) => x.sekali != null ? !x.sekali : i === 0;   // pemasukan yang disalin ke bulan berikutnya
   function ensureMonth(m) {
     if (S.months[m]) return S.months[m];
-    const prev = S.months[addM(m, -1)];
-    const rec = { incomes: prev ? prev.incomes.map(x => ({ ...x, id: uid() })) : [{ id: uid(), name: 'Gaji', amount: 0 }], alloc: {}, balances: {}, ccUsage: {}, closed: false };
-    const usage = ccUsageAt(addM(m, -1));
-    activePos(S, m).forEach(p => { rec.alloc[p.id] = { amount: p.cardId ? (usage[p.cardId] != null ? usage[p.cardId] : p.amount) : (prev && prev.alloc[p.id] ? prev.alloc[p.id].amount : p.amount), done: false }; });
+    const before = monthsTo(addM(m, -1)).pop(), prev = before && S.months[before], last = S.months[addM(m, -1)];
+    let incomes = prev ? prev.incomes.filter(monthly).map(x => ({ id: uid(), name: x.name, amount: x.amount, sekali: false })) : [];
+    if (!incomes.length) incomes = [{ id: uid(), name: 'Gaji', amount: 0, sekali: false }];
+    const rec = { incomes, alloc: {}, balances: {}, ccUsage: {}, closed: false };
+    activePos(S, m).forEach(p => {
+      const a = prev && prev.alloc[p.id], c = p.cicilanId && S.cicilan.find(q => q.id === p.cicilanId), u = p.cardId && cardUse(p.cardId, addM(m, -1));
+      const amount = c ? cicilanState(c, m).per : p.cardId ? (u ? u.n : p.amount) : a && !(p.ubah && p.ubah >= before) ? (a.base != null ? a.base : a.amount) : p.amount;
+      rec.alloc[p.id] = { amount, done: false };
+      const t = p.cardId && last && last.tl && last.tl[p.cardId]; if (t && t.n) rec.alloc[p.id].tl = { ...t };
+    });
     S.months[m] = rec; save(); return rec;
+  }
+
+  /* ---------- Ubah dan hapus ---------- */
+  // Sebelum anggaran atau jenis pos diganti, bulan lama menyimpan yang dulu
+  function freeze(p) { for (const k in S.months) { const a = k < CUR && S.months[k].alloc[p.id]; if (a) { if (p.cardId && a.b == null) a.b = p.amount; if (!a.t) a.t = p.type; } } }
+  const openMonths = () => Object.keys(S.months).filter(k => k >= CUR && !S.months[k].closed);
+  function addToOpen(p, amount) { openMonths().forEach(k => { if (!S.months[k].alloc[p.id] && activePos(S, k).includes(p)) S.months[k].alloc[p.id] = { amount, done: false }; }); }
+  function removeItem(kind, id) {
+    const x = S[kind].find(q => q.id === id); if (!x) return;
+    const p = kind === 'pos' ? x : kind === 'cicilan' ? S.pos.find(q => q.cicilanId === id) : kind === 'cards' ? cardPos(id) : null;
+    const now = S.months[CUR], paid = !!(p && now && now.alloc[p.id] && now.alloc[p.id].done);
+    const old = Object.keys(S.months).some(k => { const r = S.months[k]; return k < CUR && (p && r.alloc[p.id] || kind === 'accounts' && r.balances[id] != null || kind === 'cards' && r.ccUsage && r.ccUsage[id] != null); });
+    const rest = new Set([x, p].filter(Boolean));
+    if (old || paid) {
+      rest.forEach(q => { q.arsip = paid ? addM(CUR, 1) : CUR; q.stop = CUR; });
+    } else {
+      S[kind] = S[kind].filter(q => q !== x); S.pos = S.pos.filter(q => q !== p);
+      if (kind === 'accounts') S.pos.forEach(q => { if (q.accountId === id) delete q.accountId; });
+    }
+    for (const k in S.months) {
+      const r = S.months[k]; if (k < CUR) continue;
+      if (p && !(paid && k === CUR)) delete r.alloc[p.id];
+      if (kind === 'accounts') delete r.balances[id];
+      if (kind === 'cards') { if (r.ccUsage) delete r.ccUsage[id]; if (r.tl) delete r.tl[id]; }
+    }
+    return old || paid;
   }
 
   /* ---------- UI helpers ---------- */
   const $view = document.getElementById('view');
-  let gajianMonth = CUR, year = TODAY.getFullYear();
-  function toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => el.hidden = true, 1800); }
+  let gajianMonth = CUR, year = TODAY.getFullYear(), sorting = false;
+  function toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => el.hidden = true, 2600); }
   const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
   function sampleBar() {
     return S.sample ? '<div class="sample"><span>Ini <b>data contoh</b> supaya kamu bisa langsung mencoba. ' + (ONLINE ? 'Perubahan tersimpan dan muncul di semua device kamu.' : 'Perubahan di mode ini tidak disimpan.') + '</span><button class="btn sm" data-act="clear-sample">Mulai dengan data kosong</button></div>' : '';
@@ -829,13 +970,13 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
 
   function yearTable(years) {
     let before = null;
-    const rows = years.map(y => { const s = yearSeries(y), i = s.total.map((v, n) => v != null ? n : -1).filter(n => n >= 0).pop(); if (i == null) return null; const d = before == null ? null : s.total[i] - before; before = s.total[i]; return `<tr><td>${y}</td><td class="num">${rp(s.total[i])}</td><td class="num">${rp(s.real[i])}</td><td class="num ${d < 0 ? 'neg' : ''}">${d == null ? '-' : (d >= 0 ? '+' : '') + rp(d)}</td></tr>`; }).filter(Boolean).reverse();
+    const rows = years.map(y => { const s = yearSeries(y), i = s.total.map((v, n) => v != null ? n : -1).filter(n => n >= 0).pop(); if (i == null) return null; const d = before == null ? null : grown(before, s.months[i]); before = s.months[i]; return `<tr><td>${y}</td><td class="num">${rp(s.total[i])}</td><td class="num">${rp(s.real[i])}</td><td class="num ${d < 0 ? 'neg' : ''}">${d == null ? '-' : (d >= 0 ? '+' : '') + rp(d)}</td></tr>`; }).filter(Boolean).reverse();
     return `<div class="card"><div class="card-h"><h2>Per tahun</h2></div><div class="scroll-x"><table><thead><tr><th>Tahun</th><th>Simpanan akhir</th><th>Real saving</th><th>Pertumbuhan</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></div>`;
   }
 
-  function savePos(rec) { return S.pos.find(p => p.type === 'tabungan' && rec.alloc[p.id] && rec.alloc[p.id].amount > 0 && !rec.alloc[p.id].done); }
+  function savePos(m) { const r = S.months[m]; return posAt(m).find(p => p.type === 'tabungan' && r.alloc[p.id].amount > 0 && !r.alloc[p.id].done); }
   function leakNumbers(m) {
-    const plan = plannedSaving(m), actual = totalAt(m, true) - totalAt(addM(m, -1), true), over = ccOver(m);
+    const plan = plannedSaving(m), actual = grown(addM(m, -1), m), over = ccOver(m);
     return { plan, actual, gap: plan - actual, over, other: Math.max(0, plan - actual - over) };
   }
   function leakCard(m) {
@@ -856,7 +997,7 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
     const now = S.months[m], prev = S.months[addM(m, -1)];
     if (!now || !prev) return null;
     let tab = 0, all = 0;
-    S.accounts.forEach(a => { const x = now.balances[a.id], y = prev.balances[a.id]; if (x == null || y == null) return; all += x - y; if (a.type === 'tabungan') tab += x - y; });
+    S.accounts.filter(a => live(a, m)).forEach(a => { const x = now.balances[a.id], y = prev.balances[a.id]; if (x == null || y == null) return; all += x - y; if (a.type === 'tabungan') tab += x - y; });
     return tab < 0 ? { what: 'Tabungan', by: -tab } : all < 0 ? { what: 'Total simpanan', by: -all } : null;
   }
   const ALASAN = ['Keluarga', 'Kesehatan', 'Liburan', 'Rumah atau kendaraan', 'Pindah ke investasi', 'Belanja besar sekali'];
@@ -872,26 +1013,26 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
   }
 
   /* ---------- Jatuh tempo ---------- */
-  function nextDay(day) {
-    const now = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate());
-    const at = (y, m) => new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()));
-    const d = at(now.getFullYear(), now.getMonth());
-    return d >= now ? d : at(now.getFullYear(), now.getMonth() + 1);
-  }
+  // Tagihan di bulan k jatuh temponya di bulan yang sama, atau bulan berikutnya kalau tanggalnya setelah gajian berikutnya dimulai
+  const shiftOf = x => x.dueShift != null ? x.dueShift : x.dueDay <= 15 && x.dueDay < S.settings.payday ? 1 : 0;
+  function dueDate(x, k) { const { y, m } = parseYM(addM(k, shiftOf(x))); return new Date(y, m - 1, Math.min(x.dueDay, new Date(y, m, 0).getDate())); }
   function dueList() {
-    const rec = S.months[CUR], out = [], paid = p => !!(p && rec && rec.alloc[p.id] && rec.alloc[p.id].done), use = ccUsageAt(CUR);
-    const bal = lastBalances(CUR).balances;
-    S.cards.forEach(c => {
-      if (!c.dueDay) return;
-      const p = S.pos.find(q => q.cardId === c.id), a = p && rec && rec.alloc[p.id];
-      out.push({ at: nextDay(c.dueDay), name: c.name, amount: a ? a.amount : use[c.id] || 0, chip: paid(p) ? 'Sudah dibayar' : 'Belum dibayar' });
+    const out = [], recs = monthsTo(CUR), next = addM(CUR, 1), bal = lastBalances(CUR).balances;
+    const today = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate());
+    const add = (x, k, amount, sub, p) => { const at = dueDate(x, k), late = Math.round((today - at) / 864e5); out.push({ at, name: x.name, amount, sub, late: late > 0 ? late : 0, m: k, pos: p }); };
+    S.cards.filter(c => kept(c) && c.dueDay).forEach(c => {
+      const p = cardPos(c.id), now = p && S.months[CUR] && S.months[CUR].alloc[p.id], u = cardUse(c.id, CUR);
+      if (p) recs.forEach(k => { const a = S.months[k].alloc[p.id]; if (a && !a.done && a.amount) add(c, k, a.amount, 'Tagihan ' + labelM(k), p); });
+      if (!now) add(c, CUR, u ? u.n : p ? p.amount : 0, 'Tagihan ' + labelM(CUR));
+      else if (now.done || !now.amount) add(c, next, u ? u.n : null, 'Tagihan berikutnya');
     });
-    activeCicilan(S, CUR).forEach(c => {
-      if (!c.dueDay) return;
-      const p = S.pos.find(q => q.cicilanId === c.id), sisa = cicilanState(c, CUR).sisa;
-      out.push({ at: nextDay(c.dueDay), name: c.name, sub: sisa ? 'Sisa ' + sisa + ' bulan lagi' : 'Cicilan terakhir', amount: c.perBulan, chip: paid(p) ? 'Sudah dibayar' : 'Belum dibayar' });
+    S.cicilan.filter(c => kept(c) && c.dueDay).forEach(c => {
+      const p = S.pos.find(q => q.cicilanId === c.id), now = p && S.months[CUR] && S.months[CUR].alloc[p.id];
+      const put = (k, q) => { const st = cicilanState(c, k); if (st.active && !st.via) add(c, k, st.per, st.sisa ? `Cicilan ke-${st.ke} dari ${st.tenor}` : 'Cicilan terakhir', q); };
+      if (p) recs.forEach(k => { const a = S.months[k].alloc[p.id]; if (a && !a.done) put(k, p); });
+      if (!now) put(CUR); else if (now.done) put(next);
     });
-    S.accounts.forEach(a => {
+    S.accounts.filter(kept).forEach(a => {
       if (!/^\d{4}-\d{2}$/.test(a.jatuhTempo || '')) return;
       const d = diffM(a.jatuhTempo, CUR); if (d > 3) return;
       const { y, m } = parseYM(a.jatuhTempo);
@@ -900,54 +1041,177 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
     return out.sort((a, b) => a.at - b.at);
   }
   function dueCard() {
-    const list = dueList(), empty = S.cards.filter(c => !c.dueDay).concat(activeCicilan(S, CUR).filter(c => !c.dueDay));
+    const list = dueList(), empty = S.cards.filter(c => kept(c) && !c.dueDay).concat(S.cicilan.filter(c => { const st = cicilanState(c, CUR); return kept(c) && !c.dueDay && st.active && !st.via; }));
     if (!list.length && !empty.length) return '';
     return `<div class="card"><div class="card-h"><h2>Jatuh tempo terdekat</h2><a class="btn sm ghost" href="#simpanan">Atur tanggal</a></div>
-      <div class="dues">${list.map(x => `<div><span class="when num">${x.month || x.at.getDate() + ' ' + BLN[x.at.getMonth()]}</span><span><b>${esc(x.name)}</b>${x.sub ? `<div class="muted">${x.sub}</div>` : ''}</span><span style="text-align:right"><b class="num">${rp(x.amount)}</b>${x.chip ? `<div><span class="chip">${x.chip}</span></div>` : ''}</span></div>`).join('')}</div>
+      <div class="dues">${list.map(x => `<div><span class="when num">${x.month || x.at.getDate() + ' ' + BLN[x.at.getMonth()]}</span><span><b>${esc(x.name)}</b>${x.sub ? `<div class="muted">${x.sub}</div>` : ''}${x.late ? `<div class="over">Lewat ${x.late} hari, belum dicentang</div>` : ''}</span><span style="text-align:right"><b class="num">${x.amount == null ? 'Belum diisi' : rp(x.amount)}</b>${x.pos ? `<div><button class="btn sm" style="margin-top:4px" data-act="pay" data-id="${x.pos.id}" data-v="${x.m}">Sudah dibayar</button></div>` : ''}</span></div>`).join('')}</div>
       ${empty.length ? `<p class="muted" style="margin:8px 0 0">Belum ada tanggalnya: ${empty.map(c => esc(c.name)).join(', ')}.</p>` : ''}</div>`;
   }
 
   /* ---------- Batas aman tabungan (bisa dimatikan di Pengaturan) ---------- */
   function safeCard() {
     if (!S.settings.bantalan) return '';
-    const last = []; for (let k = CUR, n = 0; n < 24 && last.length < 3; k = addM(k, -1), n++) if (S.months[k]) last.push(S.months[k]);
-    const avg = f => last.length ? last.reduce((a, r) => a + S.pos.filter(p => f(p) && r.alloc[p.id]).reduce((b, p) => b + r.alloc[p.id].amount, 0), 0) / last.length : 0;
-    const hidup = avg(p => !['tabungan', 'deposito', 'investasi'].includes(p.type)), setor = avg(p => p.type === 'tabungan');
-    const tab = sumBalBy(lastBalances(CUR).balances, a => a.type === 'tabungan');
-    if (!hidup || !tab) return '';
-    const bulan = tab / hidup, batas = S.settings.aman * hidup, bebas = tab - batas, n = Math.ceil(-bebas / setor);
+    const last = monthsTo(CUR).slice(-3);
+    const avg = f => last.length ? sum(last, k => sum(posAt(k).filter(p => f(typeOf(p, S.months[k].alloc[p.id]))), p => S.months[k].alloc[p.id].amount)) / last.length : 0;
+    const hidup = avg(t => !SIMPAN.includes(t)), setor = avg(t => t === 'tabungan');
+    const punya = sumBalBy(lastBalances(CUR).balances, a => a.type === 'tabungan'), beban = bebanAt(CUR), tab = Math.max(0, punya - beban);
+    if (!hidup || !punya) return '';
+    const bulan = tab / hidup, batas = S.settings.aman * hidup, bebas = punya - beban - batas, n = Math.ceil(-bebas / setor);
     return `<div class="card safe"><div class="card-h"><h2>Batas aman tabungan</h2><span class="chip">${bebas >= 0 ? 'Sudah aman' : 'Menuju ' + S.settings.aman + ' bulan'}</span></div>
       <div class="val">Tabunganmu cukup untuk hidup ${bulan.toLocaleString('id-ID', { maximumFractionDigits: 1 })} bulan tanpa gaji</div>
       <div class="prog" style="margin:14px 0 10px"><span style="width:${Math.min(100, tab / batas * 100)}%"></span></div>
       <p style="margin:0">${bebas >= 0 ? `<b class="num">${rp(bebas)}</b> ada di atas batas aman ${S.settings.aman} bulan. Uang ini bebas dipakai untuk apa pun tanpa rasa bersalah, tanpa perlu bikin pos.` : `Kurang <b class="num">${rp(-bebas)}</b> untuk sampai batas aman ${S.settings.aman} bulan.${setor > 0 ? ` Dengan setoran sekarang, kira-kira ${n} bulan lagi.` : ''}`}</p>
-      <p class="muted" style="margin:6px 0 0">Biaya hidup dihitung ${rp(hidup)} per bulan, dari rata-rata pos selain tabungan, deposito, dan investasi di ${last.length} bulan terakhir.</p></div>`;
+      <p class="muted" style="margin:6px 0 0">Tabungan ${rp(punya)} dikurangi beban ${rp(beban)}. Biaya hidup dihitung ${rp(hidup)} per bulan, dari rata-rata pos selain tabungan, deposito, dan investasi di ${last.length} bulan terakhir.</p></div>`;
   }
+
+  /* ---------- Formulir tambah dan ubah ---------- */
+  const KIND = { cicilan: 'Cicilan', cards: 'Kartu kredit', accounts: 'Akun', pos: 'Pos' };
+  const $dlg = document.getElementById('dlg');
+  let editing = null;
+  function nameCell(kind, x) { return `<b>${esc(x.name)}</b> <button class="link" style="margin-left:8px" data-act="edit" data-kind="${kind}" data-id="${x.id}" aria-label="Ubah ${esc(x.name)}">Ubah</button>`; }
+  function typeOptions(type) { return Object.entries(JENIS).filter(([k]) => k !== 'cicilan' && (k !== 'kartu' || type === 'kartu')).map(([k, v]) => `<option value="${k}" ${k === type ? 'selected' : ''}>${v}</option>`).join(''); }
+  function openForm(kind, id) {
+    const x = id && S[kind].find(q => q.id === id), v = x || {}; if (id && !x) return;
+    const F = (label, name, val, attr, hint) => `<label class="field">${label}<input id="e-${name}" name="${name}" value="${val == null ? '' : esc(val)}" ${attr || ''}>${hint ? `<small>${hint}</small>` : ''}</label>`;
+    const uang = n => n == null ? '' : nf.format(n), MONEY = 'class="money" inputmode="numeric"', DAY = 'type="number" inputmode="numeric" min="1" max="31"';
+    const sel = (label, name, opts, val) => `<label class="field">${label}<select id="e-${name}" name="${name}">${opts.map(([k, t]) => `<option value="${k}" ${String(k) === String(val) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+    const due = x && x.dueDay ? shiftOf(x) : '';
+    const shift = sel(`Tagihan ${BULAN[parseYM(CUR).m - 1]} jatuh tempo di bulan`, 'shift', [['', 'Otomatis'], [0, labelM(CUR)], [1, labelM(addM(CUR, 1))]], x && x.dueShift != null ? x.dueShift : due);
+    let body = F('Nama', 'name', v.name, 'required maxlength="60"');
+    if (kind === 'cicilan') {
+      const t = x ? cicilanState(x, CUR) : null, cards = S.cards.filter(kept), old = x && Object.keys(S.months).some(k => k < CUR && k >= x.start);
+      const cur = x ? termAt(x, CUR) : {};
+      if (old) body = `<fieldset class="modes"><legend>Yang kamu ubah ini</legend><label class="opt"><input type="radio" name="mode" value="salah" checked> Salah isi. Bulan lama ikut dibetulkan</label><label class="opt"><input type="radio" name="mode" value="baru"> Berubah mulai ${labelM(CUR)}. Bulan lama tetap</label></fieldset>` + body;
+      body += F('Bayar per bulan', 'per', x ? uang(t.per) : '', MONEY + ' required')
+        + F('Total berapa kali bayar', 'tenor', x ? t.tenor : '', 'type="number" inputmode="numeric" min="1" max="600" required', 'Dari pembayaran pertama sampai lunas.')
+        + F(`Di ${labelM(CUR)}, bayar yang ke berapa`, 'ke', x ? diffM(CUR, x.start) + 1 : 1, 'type="number" inputmode="numeric" min="-24" max="600" required', 'Baru pertama kali bayar, isi 1. Baru mulai bulan depan, isi 0.')
+        + '<div class="preview" id="e-preview" aria-live="polite"></div>'
+        + (cards.length ? sel('Dibayar lewat', 'card', [['', 'Dibayar terpisah'], ...cards.map(c => [c.id, 'Ikut tagihan CC ' + c.name.replace(/^(kartu kredit|cc)\s+/i, '')])], cur.cardId || '') : '')
+        + F('Tanggal bayar', 'due', v.dueDay, DAY, 'Boleh kosong. Kalau ikut tagihan CC, tanggalnya mengikuti kartu.') + shift;
+    } else if (kind === 'cards') {
+      const p = x && cardPos(id);
+      body += F('Anggaran per bulan', 'per', p ? uang(p.amount) : '', MONEY + ' required') + (x ? '' : F('Tagihan bulan ini', 'bill', '', MONEY, 'Kosongkan kalau tidak ada.'))
+        + F('Limit', 'limit', v.limit ? uang(v.limit) : '', MONEY) + F('Tanggal jatuh tempo', 'due', v.dueDay, DAY) + shift;
+    } else if (kind === 'accounts') {
+      body += sel('Jenis', 'type', Object.entries(AKUN), v.type || 'tabungan')
+        + (x && x.awal == null ? '' : F('Saldo awal', 'awal', x ? uang(x.awal) : '', MONEY, 'Uang yang sudah ada sebelum akun ini dicatat. Tidak dihitung sebagai hasil menabung bulan ini.'))
+        + F('Bulan jatuh tempo (khusus deposito)', 'jt', v.jatuhTempo, 'type="month" placeholder="2027-01"')
+        + `<label class="opt"><input type="checkbox" name="forc" ${v.forCicilan ? 'checked' : ''}> Uang ini disiapkan untuk cicilan</label>`;
+    } else {
+      const r = S.months[gajianMonth], a = x && r && r.alloc[id];
+      body += sel('Jenis', 'type', Object.entries(JENIS).filter(([k]) => k !== 'cicilan' && (k !== 'kartu' || v.type === 'kartu')), v.type || 'kebutuhan')
+        + F('Nominal', 'per', x ? uang(a && location.hash === '#gajian' ? a.amount : x.amount) : '', MONEY + ' required', 'Dipakai bulan ini dan disalin ke bulan berikutnya.');
+    }
+    editing = { kind, id: x ? id : null };
+    $dlg.innerHTML = `<h2 id="dlg-t">${x ? 'Ubah' : 'Tambah'} ${KIND[kind].toLowerCase()}</h2><form id="f-edit">${body}<p class="err" role="alert"></p>
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap">${x ? '<button type="button" class="btn ghost neg" data-act="del-item">Hapus</button>' : '<span></span>'}<span class="row"><button type="button" class="btn" data-act="close-form">Batal</button><button class="btn primary">Simpan</button></span></div></form>`;
+    previewCicilan(); if (!$dlg.open) $dlg.showModal();
+  }
+  function previewCicilan() {
+    const el = document.getElementById('e-preview'); if (!el) return;
+    const f = $dlg.querySelector('form'), tenor = toNum(f.tenor.value), ke = toNum(f.ke.value), per = toNum(f.per.value);
+    const baru = f.mode && f.mode.value === 'baru'; f.ke.disabled = !!baru;
+    if (!tenor) { el.textContent = ''; return; }
+    const sisa = Math.max(0, tenor - Math.max(0, ke)), akhir = labelM(addM(CUR, tenor - ke));
+    el.textContent = ke > tenor ? 'Cicilan ini sudah lunas.' : ke < 1 ? `Mulai ${labelM(addM(CUR, 1 - ke))}, ${tenor} kali bayar, lunas ${akhir}.` : sisa ? `Bulan ini ke-${ke} dari ${tenor}. Setelah itu sisa ${sisa} kali lagi${per ? ` (${rp(sisa * per)})` : ''}, lunas ${akhir}.` : 'Bulan ini yang terakhir.';
+  }
+  $dlg.addEventListener('input', previewCicilan);
+  $dlg.addEventListener('close', () => { editing = null; $dlg.replaceChildren(); });
+  function submitForm(f) {
+    const { kind, id } = editing, val = n => f[n] ? f[n].value.trim() : '', num = n => toNum(val(n)), err = t => { f.querySelector('.err').textContent = t; };
+    const name = val('name'), day = num('due') >= 1 && num('due') <= 31 ? num('due') : null, shift = val('shift') === '' ? null : Number(val('shift'));
+    let x = id && S[kind].find(q => q.id === id);
+    if (id && !x) { $dlg.close(); toast('Ini baru saja dihapus di device lain'); return; }
+    if (!name) { err('Namanya belum diisi.'); return; }
+    if (kind === 'cicilan') {
+      const per = num('per'), tenor = num('tenor'), start = addM(CUR, 1 - num('ke')), cardId = f.card ? val('card') : (x && termAt(x, CUR).cardId) || '';
+      if (per <= 0 || tenor < 1) { err('Isi nominal per bulan dan total berapa kali bayar.'); return; }
+      const baru = !!(x && f.mode && f.mode.value === 'baru'), was = x && { ...cicilanState(x, CUR) };
+      if (!x) { x = { id: uid(), start }; S.cicilan.push(x); S.pos.push({ id: uid(), type: 'cicilan', cicilanId: x.id }); }
+      else if (baru) {
+        const t = termAt(x, CUR), prev = addM(CUR, -1); x.hist = x.hist || [];
+        if (!x.hist.some(h => h.sampai === prev)) x.hist.push({ sampai: prev, perBulan: t.perBulan, tenor: t.tenor, cardId: t.cardId || '' });
+      } else {
+        x.start = start;
+      }
+      Object.assign(x, { name, perBulan: per, tenor, cardId, dueDay: day, dueShift: shift });
+      let p = S.pos.find(q => q.cicilanId === x.id);
+      if (!p) { p = { id: uid(), type: 'cicilan', cicilanId: x.id }; S.pos.push(p); }
+      Object.assign(p, { name, amount: per });
+      for (const k in S.months) {
+        const a = S.months[k].alloc[p.id]; if (!a || (baru && k < CUR)) continue;
+        if (was && (a.amount === was.per || (was.via && !a.amount))) a.amount = per;
+      }
+      addToOpen(p, per);
+    } else if (kind === 'cards') {
+      const per = num('per');
+      if (!x) { x = { id: uid() }; S.cards.push(x); const p = { id: uid(), name: 'Bayar ' + name, type: 'kartu', amount: per, cardId: x.id }; S.pos.push(p); addToOpen(p, num('bill')); }
+      else { let p = cardPos(id); if (!p) { p = { id: uid(), name: 'Bayar ' + name, type: 'kartu', amount: per, cardId: id }; S.pos.push(p); addToOpen(p, 0); } if (p.amount !== per) { freeze(p); p.amount = per; } if (p.name === 'Bayar ' + x.name) p.name = 'Bayar ' + name; }
+      Object.assign(x, { name, limit: num('limit'), dueDay: day, dueShift: shift });
+    } else if (kind === 'accounts') {
+      if (!x) { x = { id: uid() }; S.accounts.push(x); }
+      Object.assign(x, { name, type: val('type'), forCicilan: f.forc.checked, jatuhTempo: /^\d{4}-(0[1-9]|1[0-2])$/.test(val('jt')) ? val('jt') : '' });
+      if (f.awal) x.awal = num('awal');
+    } else {
+      const per = num('per'), type = val('type'), r = S.months[gajianMonth], here = location.hash === '#gajian' && r;
+      if (!x) { x = { id: uid(), name, type, amount: per }; S.pos.push(x); addToOpen(x, per); if (here && !r.alloc[x.id]) r.alloc[x.id] = { amount: per, done: false }; }
+      else { if (x.type !== type) freeze(x); Object.assign(x, { name, type }); if (here && r.alloc[id]) { if (r.alloc[id].amount !== per) setAmount(r.alloc[id], x, per); } else if (x.amount !== per) { x.amount = per; x.ubah = CUR; } }
+    }
+    $dlg.close(); commit(id ? 'Perubahan disimpan' : KIND[kind] + ' ditambahkan');
+  }
+  function setAmount(a, p, n) { a.amount = n; delete a.base; if (p) delete p.ubah; }
+
+  /* ---------- Geser urutan pos ---------- */
+  function sortList(list) {
+    return `<p class="muted" style="margin:-6px 0 8px">Tahan titik-titik di kiri lalu geser, atau pakai tombol panah.</p><div class="list" id="sort">${list.map((p, i) => `<div class="sortrow" data-id="${p.id}"><button class="grip" aria-label="Geser ${esc(p.name)}">⠿</button><b style="overflow-wrap:anywhere">${esc(p.name)}</b><span class="row" style="gap:4px"><button class="btn sm" data-act="move" data-id="${p.id}" data-v="-1" aria-label="Naikkan ${esc(p.name)}" ${i ? '' : 'disabled'}>↑</button><button class="btn sm" data-act="move" data-id="${p.id}" data-v="1" aria-label="Turunkan ${esc(p.name)}" ${i < list.length - 1 ? '' : 'disabled'}>↓</button></span></div>`).join('')}</div>`;
+  }
+  // Pos yang sedang tidak tampil (arsip, cicilan lunas) tetap di tempatnya
+  function applyOrder(ids) {
+    const byId = new Map(S.pos.map(p => [p.id, p])), order = ids.filter(id => byId.has(id)), set = new Set(order); let i = 0;
+    S.pos = S.pos.map(p => set.has(p.id) ? byId.get(order[i++]) : p);
+  }
+  const sortIds = () => [...document.querySelectorAll('#sort > .sortrow')].map(e => e.dataset.id);
+  document.addEventListener('pointerdown', e => {
+    const grip = e.target.closest && e.target.closest('.grip'); if (!grip) return;
+    e.preventDefault();
+    const row = grip.closest('.sortrow'), list = row.parentNode, before = sortIds().join(); let y = e.clientY, raf = 0, on = true;
+    row.classList.add('drag');
+    const place = () => {
+      const next = [...list.children].find(r => { if (r === row) return false; const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; });
+      if (next !== row.nextElementSibling || !next) { if (next ? next.previousElementSibling !== row : list.lastElementChild !== row) list.insertBefore(row, next || null); }
+    };
+    const tick = () => { if (!on) return; const edge = y < 90 ? -9 : y > innerHeight - 110 ? 9 : 0; if (edge) { scrollBy(0, edge); place(); } raf = requestAnimationFrame(tick); };
+    const move = ev => { if (ev.pointerId === e.pointerId) { y = ev.clientY; place(); } };
+    const end = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      on = false; cancelAnimationFrame(raf); row.classList.remove('drag');
+      ['pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => window.removeEventListener(t, i ? end : move));
+      const ids = sortIds(); if (ids.join() !== before) { applyOrder(ids); commit(); }
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end); tick();
+  });
 
   /* ---------- Views ---------- */
   const views = {
     dashboard() {
       const lb = lastBalances(CUR), total = sumBal(lb.balances), beban = bebanAt(CUR), real = total - beban;
-      const dep = sumBalBy(lb.balances, a => a.forCicilan);
-      const cover = beban ? Math.round(dep / beban * 100) : 100;
       const rec = S.months[CUR];
-      const items = rec ? Object.values(rec.alloc) : [];
-      const done = items.filter(x => x.done).length;
+      const uang = rec && money(CUR), items = uang ? uang.list : [], done = uang ? uang.done : 0;
+      const nunggak = unpaidNow(CUR);
       const pct = items.length ? Math.round(done / items.length * 100) : 0;
       let chartY = TODAY.getFullYear(); if (yearSeries(chartY).total.every(v => v == null) && yearSeries(chartY - 1).total.some(v => v != null)) chartY--;
       const ys = yearSeries(chartY);
       const startIdx = ys.total.findIndex(v => v != null);
       const lastIdx = ys.total.map((v, i) => v != null ? i : -1).filter(i => i >= 0).pop();
-      const growth = startIdx >= 0 && lastIdx >= 0 ? ys.total[lastIdx] - ys.total[startIdx] : 0;
+      const growth = startIdx >= 0 && lastIdx >= 0 ? grown(ys.months[startIdx], ys.months[lastIdx]) : 0;
       const cic = activeCicilan(S, CUR);
-      const ccPos = S.pos.filter(p => p.cardId && rec && rec.alloc[p.id]);
-      const ccUse = ccUsageAt(CUR);
       const lastClosed = (() => { for (let k = addM(CUR, -1), n = 0; n < 24; k = addM(k, -1), n++) { if (S.months[k] && totalAt(k, true) != null && totalAt(addM(k, -1), true) != null) return k; } return null; })();
       $view.innerHTML = `${sampleBar()}
         <div class="head"><div><h1>Halo, ini posisi keuanganmu</h1><p class="sub">${lb.month ? 'Saldo per ' + labelM(lb.month) : 'Saldo belum diisi'}. Gajian berikutnya tanggal ${S.settings.payday}.</p></div>
           <a class="btn primary" href="#gajian">Buka gajian ${BULAN[TODAY.getMonth()]}</a></div>
         <div class="grid3">
-          <div class="card kpi"><div class="label">Total simpanan</div><div class="val num">${rp(total)}</div><div class="note">Tabungan, deposito, dan investasi di ${S.accounts.length} akun</div></div>
-          <div class="card kpi"><div class="label">Beban masa depan</div><div class="val num">${rp(beban)}</div><div class="note">Sisa ${cic.length} cicilan${S.settings.horizon === '12' ? ' (12 bulan)' : ''} + pemakaian kartu kredit ${rpShort(ccDebt(CUR))}</div></div>
+          <div class="card kpi"><div class="label">Total simpanan</div><div class="val num">${rp(total)}</div><div class="note">Tabungan, deposito, dan investasi di ${S.accounts.filter(kept).length} akun</div></div>
+          <div class="card kpi"><div class="label">Beban masa depan</div><div class="val num">${rp(beban)}</div><div class="note">Sisa ${cic.length} cicilan${S.settings.horizon === '12' ? ' (12 bulan)' : ''} + kartu kredit ${rpShort(ccDebt(CUR))}${nunggak ? `. Termasuk <b class="num">${rp(nunggak)}</b> yang belum dicentang lunas` : ''}</div></div>
           <div class="card kpi hero"><div class="label">Real saving</div><div class="val num">${rp(real)}</div><div class="note">Uangmu setelah cicilan dan tagihan CC lunas</div></div>
         </div>
         ${safeCard()}
@@ -960,14 +1224,15 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
             ${dueCard()}
             <div class="card"><div class="card-h"><h2>Checklist ${BULAN[TODAY.getMonth()]}</h2><span class="chip num">${done} dari ${items.length} pos beres</span></div>
               <div class="prog"><span style="width:${pct}%"></span></div>
-              <p class="muted" style="margin:10px 0 0">${!rec ? 'Bulan ini belum dimulai. Buka layar Gajian untuk mulai membagi gaji.' : items.length - done ? 'Masih ada ' + (items.length - done) + ' pos yang belum ditransfer.' : 'Semua pos sudah ditransfer. Mantap.'}</p>
+              <p class="muted" style="margin:10px 0 0">${!rec ? 'Bulan ini belum dimulai. Buka layar Gajian untuk mulai membagi gaji.' : items.length - done ? 'Masih ada ' + (items.length - done) + ' pos yang belum dicentang.' : 'Semua pos sudah beres. Mantap.'}</p>
+              ${uang ? `<p style="margin:8px 0 0">Uang harianmu sekarang <b class="num ${uang.kini < 0 ? 'neg' : ''}">${rp(uang.kini)}</b></p>` : ''}
               <div style="margin-top:12px"><a class="btn sm" href="#gajian">${rec ? 'Centang pos' : 'Mulai bulan ini'}</a></div></div>
-            ${S.cards.length ? `<div class="card"><div class="card-h"><h2>Kartu kredit</h2><a class="btn sm ghost" href="#simpanan">Kelola</a></div>
-              ${S.cards.map(c => { const p = S.pos.find(q => q.cardId === c.id); const a = p && rec && rec.alloc[p.id]; const bill = a ? a.amount : 0, budget = p ? p.amount : 0, over = Math.max(0, bill - budget); return `<div style="margin-bottom:12px"><div class="row" style="justify-content:space-between"><b>${esc(c.name)}</b>${a ? `<span class="chip">${a.done ? 'Sudah dibayar' : 'Belum dibayar'}</span>` : ''}</div>
-                <div class="leak" style="margin-top:8px"><span class="muted">Tagihan ${BULAN[TODAY.getMonth()]}</span><b class="num">${rp(bill)}</b><span class="muted">Anggaran CC</span><span class="num">${rp(budget)}</span>${over ? `<span class="over">Lebih dari anggaran</span><span class="over num">${rp(over)}</span>` : ''}<span class="muted">Pemakaian berjalan</span><span class="num">${rp(ccUse[c.id] || 0)}</span></div>
+            ${S.cards.some(kept) ? `<div class="card"><div class="card-h"><h2>Kartu kredit</h2><a class="btn sm ghost" href="#simpanan">Kelola</a></div>
+              ${S.cards.filter(kept).map(c => { const p = cardPos(c.id), a = p && rec && rec.alloc[p.id], bill = a ? a.amount : 0, tl = a && a.tl && a.tl.n || 0, budget = p ? p.amount : 0, over = Math.max(0, bill - tl - budget), u = cardUse(c.id, CUR), belum = owed(CUR, c.id); return `<div style="margin-bottom:12px"><div class="row" style="justify-content:space-between"><b>${esc(c.name)}</b>${a ? `<span class="chip">${a.done ? 'Sudah dibayar' : 'Belum dibayar'}</span>` : ''}</div>
+                <div class="leak" style="margin-top:8px"><span class="muted">Tagihan ${BULAN[TODAY.getMonth()]}</span><b class="num">${rp(bill)}</b>${tl ? `<span class="muted">Bagianmu</span><span class="num">${rp(bill - tl)}</span>` : ''}<span class="muted">Anggaran CC</span><span class="num">${rp(budget)}</span>${over ? `<span class="over">Lebih dari anggaran</span><span class="over num">${rp(over)}</span>` : ''}<span class="muted">Pemakaian berjalan</span><span class="num">${u ? rp(u.n) : 'Belum diisi'}</span>${belum ? `<span class="over">Uang teman belum balik</span><span class="over num">${rp(belum)}</span>` : ''}</div>
                 ${over ? `<p class="muted" style="margin:8px 0 0">Kelebihan ini mengurangi jatah tabungan bulan ini.</p>` : ''}</div>`; }).join('')}</div>` : ''}
             <div class="card"><div class="card-h"><h2>Cicilan berjalan</h2><a class="btn sm ghost" href="#simpanan">Kelola</a></div>
-              ${cic.length ? cic.map(c => { const st = cicilanState(c, CUR); return `<div style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><b>${esc(c.name)}</b><span class="muted num">${st.ke}/${c.tenor} bulan</span></div><div class="bar"><span style="width:${st.ke / c.tenor * 100}%"></span></div><div class="muted num" style="margin-top:4px">Sisa ${st.sisa} bulan, ${rp(st.sisa * c.perBulan)}</div></div>`; }).join('') : '<p class="muted">Tidak ada cicilan aktif.</p>'}
+              ${cic.length ? cic.map(c => { const st = cicilanState(c, CUR); return `<div style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><b>${esc(c.name)}</b><span class="muted num">Ke-${st.ke} dari ${st.tenor}</span></div><div class="bar"><span style="width:${st.ke / st.tenor * 100}%"></span></div><div class="muted num" style="margin-top:4px">${st.sisa ? `Setelah bulan ini sisa ${st.sisa} kali, ${rp(st.sisa * st.per)}` : 'Ini yang terakhir'}${st.via ? `. Ikut tagihan ${esc(st.card.name)}` : ''}</div></div>`; }).join('') : '<p class="muted">Tidak ada cicilan aktif.</p>'}
             </div>
           </div>
         </div>
@@ -983,40 +1248,56 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
       const nav = `<div class="monthnav"><button class="btn sm" data-act="m-prev" aria-label="Bulan sebelumnya">‹</button><b>${labelM(m)}</b><button class="btn sm" data-act="m-next" aria-label="Bulan berikutnya">›</button></div>`;
       if (!rec) {
         $view.innerHTML = `${sampleBar()}<div class="head"><div><h1>Gajian ${labelM(m)}</h1><p class="sub">Bulan ini belum dimulai.</p></div>${nav}</div>
-          <div class="card empty"><h2>Siap bagi gaji ${BULAN[parseYM(m).m - 1]}?</h2><p>Pos, nominal, dan pemasukan akan disalin dari bulan sebelumnya. Cicilan yang masih berjalan otomatis ikut.</p><button class="btn primary" data-act="start-month">Mulai bulan ini</button></div>`;
+          <div class="card empty"><h2>Siap bagi gaji ${BULAN[parseYM(m).m - 1]}?</h2><p>Pos, nominal, dan gaji disalin dari bulan sebelumnya. Bonus dan THR tidak ikut. Cicilan yang masih berjalan otomatis masuk.</p><button class="btn primary" data-act="start-month">Mulai bulan ini</button></div>`;
         return;
       }
-      const income = rec.incomes.reduce((a, x) => a + x.amount, 0);
-      const posList = S.pos.filter(p => rec.alloc[p.id]);
-      const allocated = posList.reduce((a, p) => a + rec.alloc[p.id].amount, 0);
-      const left = income - allocated;
-      const done = posList.filter(p => rec.alloc[p.id].done).length;
+      const u = money(m), posList = u.list, left = u.left, done = u.done;
       const missing = activePos(S, m).filter(p => !rec.alloc[p.id]);
-      const prevB = lastBalances(addM(m, -1)).balances;
+      const prevB = lastBalances(addM(m, -1)).balances, before = S.months[addM(m, -1)] && Math.round(money(addM(m, -1)).left + money(addM(m, -1)).titip);
+      const lama = talangs().filter(x => x.m < m && !x.t.back);
+      const bln = BULAN[parseYM(m).m - 1], bayarWord = p => p.cardId || p.cicilanId ? 'Sudah dibayar' : 'Sudah ditransfer';
+      // Bagian teman di dalam satu angka kartu kredit
+      const talang = (key, t, label) => t && (t.n || t.open) ? `<label class="opt">${label} <input id="tl-${key}" class="money" inputmode="numeric" value="${t.n ? nf.format(t.n) : ''}" placeholder="Nominal" data-tl="${key}"></label>${t.n ? `<label class="opt"><input type="checkbox" id="tb-${key}" data-tlback="${key}" ${t.back ? 'checked' : ''}> Uangnya sudah balik</label>${t.back === m && rec.sisa ? `<label class="opt"><input type="checkbox" id="tp-${key}" data-tlpre="${key}" ${t.pre ? 'checked' : ''}> Sudah termasuk di sisa uang bulan lalu</label>` : ''}` : ''}` : `<button class="link" data-act="talang" data-id="${key}">+ Nalangin teman</button>`;
+      const row = p => {
+        const a = rec.alloc[p.id], c = p.cicilanId && S.cicilan.find(q => q.id === p.cicilanId), st = c && cicilanState(c, m);
+        if (st && st.via) return `<div class="item"><span class="muted" style="text-align:center" aria-hidden="true">↳</span><div style="min-width:0"><div class="name">${esc(p.name)}</div><div class="muted num">Cicilan ke-${st.ke} dari ${st.tenor}. Sudah ada di tagihan ${esc(st.card.name)}, jadi tidak dihitung lagi. <button class="link" data-act="edit" data-kind="cicilan" data-id="${c.id}">Ubah</button></div></div><span class="muted num">${rp(st.per)}</span></div>`;
+        const tl = p.cardId && a.tl && a.tl.n || 0, budget = budgetOf(p, a), over = p.cardId ? a.amount - tl - budget : 0;
+        const kind = p.cardId ? 'cards' : p.cicilanId ? 'cicilan' : 'pos', gone = p.stop || p.arsip;
+        return `<div class="item ${a.done ? 'done' : ''}">
+            <button class="check ${a.done ? 'on' : ''}" data-act="toggle" data-id="${p.id}" aria-pressed="${a.done}" aria-label="Tandai ${esc(p.name)} ${bayarWord(p).toLowerCase()}">${a.done ? CHECK : ''}</button>
+            <div style="min-width:0"><div class="name">${esc(p.name)}</div><div class="row" style="gap:4px 8px;margin-top:2px;flex-wrap:wrap"><span class="chip">${JENIS[typeOf(p, a)]}</span>${st ? `<span class="muted num">Cicilan ke-${st.ke} dari ${st.tenor}</span>` : ''}${p.cardId ? `<span class="muted num">Anggaran ${rp(budget)}</span>${tl ? `<span class="muted num">Bagianmu ${rp(a.amount - tl)}</span>` : ''}${over > 0 ? `<span class="over num">Lebih ${rp(over)}</span>` : ''}` : ''}${a.done ? `<span class="muted">${bayarWord(p)}</span>` : ''}${gone ? '<span class="chip">Diarsipkan</span>' : `<button class="link" data-act="edit" data-kind="${kind}" data-id="${p.cardId || p.cicilanId || p.id}" aria-label="Ubah ${esc(p.name)}">Ubah</button>`}</div></div>
+            <input id="al-${p.id}" class="money" inputmode="numeric" value="${nf.format(a.amount)}" data-alloc="${p.id}" aria-label="Nominal ${esc(p.name)}">
+            ${p.cardId || (p.cicilanId && a.done) ? `<div class="extra">${a.done ? `<label class="opt"><input type="checkbox" id="pre-${p.id}" data-pre="${p.id}" ${a.pre ? 'checked' : ''}> Dibayar pakai uang bulan lalu, sebelum gajian</label>` : ''}${p.cardId ? talang('a:' + p.id, a.tl, 'Di dalamnya uang teman') : ''}</div>` : ''}</div>`;
+      };
+      const rows = S.pos.filter(p => { if (posList.includes(p)) return true; const c = p.cicilanId && S.cicilan.find(q => q.id === p.cicilanId), st = c && cicilanState(c, m); return !!st && st.active && st.via; });
+      const adaPre = posList.some(p => rec.alloc[p.id].done && rec.alloc[p.id].pre);
       $view.innerHTML = `${sampleBar()}
-        <div class="head"><div><h1>Gajian ${labelM(m)}</h1><p class="sub">${rec.closed ? 'Bulan ini sudah ditutup. Kamu masih bisa mengubahnya.' : 'Isi pemasukan, bagi ke pos, lalu centang setelah ditransfer.'}</p></div><div class="row" style="flex-wrap:wrap">${nav}<button class="btn" data-act="xlsx">Unduh report Excel</button></div></div>
+        <div class="head"><div><h1>Gajian ${labelM(m)}</h1><p class="sub">${rec.closed ? 'Bulan ini sudah ditutup. Kamu masih bisa mengubahnya.' : 'Isi uang yang ada, bagi ke pos, lalu centang yang sudah dibayar atau ditransfer.'}</p></div><div class="row" style="flex-wrap:wrap">${nav}<button class="btn" data-act="xlsx">Unduh report Excel</button></div></div>
         <div class="card sticky-sum"><div class="alloc-sum">
-          <div><span class="muted">Pemasukan</span><b class="num">${rp(income)}</b></div>
-          <div><span class="muted">Sudah dibagi</span><b class="num">${rp(allocated)}</b></div>
-          <div><span class="muted">Belum dialokasikan</span><b class="num ${left < 0 ? 'neg' : left === 0 ? 'pos-ok' : ''}">${rp(left)}</b></div>
+          <div><span class="muted">Uang yang ada</span><b class="num">${rp(u.ada)}</b></div>
+          <div><span class="muted">Sudah dibagi</span><b class="num">${rp(u.bagi)}</b></div>
+          <div><span class="muted">Belum dibagi</span><b class="num ${left < 0 ? 'neg' : left === 0 ? 'pos-ok' : ''}">${rp(left)}</b></div>
         </div>
-        ${left < 0 ? `<div class="warnbox" style="margin-top:12px">Alokasi melebihi pemasukan ${rp(-left)}.${ccOver(m) ? ` Tagihan kartu kredit ${rp(ccOver(m))} di atas anggaran.` : ''} Kurangi nominal salah satu pos.${savePos(rec) ? ` <button class="btn sm" data-act="take-save" style="margin-left:6px">Ambil dari ${esc(savePos(rec).name)}</button>` : ''}</div>` : ''}
-        <div class="row" style="margin-top:14px"><div class="prog" style="flex:1"><span style="width:${posList.length ? done / posList.length * 100 : 0}%"></span></div><span class="chip num">${done}/${posList.length} sudah ditransfer</span></div></div>
+        ${left < 0 ? `<div class="warnbox" style="margin-top:12px">Pembagian melebihi uang yang ada ${rp(-left)}.${ccOver(m) ? ` Tagihan kartu kredit ${rp(ccOver(m))} di atas anggaran.` : ''} Kurangi nominal salah satu pos.${savePos(m) ? ` <button class="btn sm" data-act="take-save" style="margin-left:6px">Ambil dari ${esc(savePos(m).name)}</button>` : ''}</div>` : ''}
+        <div class="row" style="margin-top:14px"><div class="prog" style="flex:1"><span style="width:${posList.length ? done / posList.length * 100 : 0}%"></span></div><span class="chip num">${done}/${posList.length} sudah beres</span></div></div>
 
-        <div class="card"><div class="card-h"><h2>1. Pemasukan</h2><button class="btn sm" data-act="add-income">+ Pemasukan lain</button></div>
-          <div class="list">${rec.incomes.map(x => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto 32px"><input id="inc-n-${x.id}" value="${esc(x.name)}" data-inc-name="${x.id}" aria-label="Nama pemasukan"><input id="inc-a-${x.id}" class="money" inputmode="numeric" value="${nf.format(x.amount)}" data-inc-amt="${x.id}" aria-label="Nominal"><button class="btn sm ghost" data-act="del-income" data-id="${x.id}" aria-label="Hapus">✕</button></div>`).join('')}</div></div>
+        <div class="card"><div class="card-h"><h2>1. Uang yang ada</h2><button class="btn sm" data-act="add-income">+ Pemasukan lain</button></div>
+          <div class="list">
+          <div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div style="min-width:0"><div class="name">Sisa uang bulan lalu</div><div class="muted">Uang harian yang masih ada sebelum gaji masuk. Tabungan yang saldonya diisi di langkah 3 jangan dimasukkan.${rec.sisa == null && before > 0 ? ` Menurut catatan ${BULAN[parseYM(addM(m, -1)).m - 1]}, kira-kira ${rp(before)}.` : ''}</div></div><input id="sisa" class="money" inputmode="numeric" placeholder="Isi sisa" value="${rec.sisa != null ? nf.format(rec.sisa) : ''}" data-sisa="1" aria-label="Sisa uang bulan lalu"></div>
+          ${rec.incomes.map((x, i) => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto 32px"><input id="inc-n-${x.id}" value="${esc(x.name)}" data-inc-name="${x.id}" aria-label="Nama pemasukan"><input id="inc-a-${x.id}" class="money" inputmode="numeric" value="${nf.format(x.amount)}" data-inc-amt="${x.id}" aria-label="Nominal"><button class="btn sm ghost" data-act="del-income" data-id="${x.id}" aria-label="Hapus">✕</button><div class="extra flush"><label class="opt"><input type="checkbox" id="inc-t-${x.id}" data-inc-tetap="${x.id}" ${monthly(x, i) ? 'checked' : ''}> Masuk tiap bulan</label></div></div>`).join('')}</div>
+          <div class="hitung"><span>Sisa bulan lalu + pemasukan</span><span class="num">${rp(u.sisa + u.inc)}</span>${u.balik ? `<span>Uang balik dari teman</span><span class="num">+${rp(u.balik)}</span>` : ''}<span>Sudah dibayar dan ditransfer</span><span class="num">${rp(-u.bayar)}</span><span class="tot">Uang harianmu sekarang</span><span class="tot num ${u.kini < 0 ? 'neg' : ''}">${rp(u.kini)}</span></div>
+          ${adaPre ? '<p class="muted" style="margin:8px 0 0">Yang dibayar pakai uang bulan lalu tidak dipotong lagi di sini.</p>' : ''}
+          ${u.titip ? `<p class="muted" style="margin:8px 0 0">${rp(u.titip)} di antaranya uang teman, disisihkan untuk tagihan kartu bulan depan.</p>` : ''}</div>
 
-        <div class="card"><div class="card-h"><h2>2. Bagi ke pos dan centang</h2>${missing.length ? `<button class="btn sm" data-act="add-missing">+ Tambah ${missing.length} pos yang belum ada</button>` : ''}</div>
-          <div class="list">${posList.map(p => { const a = rec.alloc[p.id]; const c = p.cicilanId && S.cicilan.find(q => q.id === p.cicilanId); const st = c && cicilanState(c, m); const over = p.cardId ? a.amount - p.amount : 0; return `<div class="item ${a.done ? 'done' : ''}">
-            <button class="check ${a.done ? 'on' : ''}" data-act="toggle" data-id="${p.id}" aria-pressed="${a.done}" aria-label="Tandai ${esc(p.name)} sudah ditransfer">${a.done ? CHECK : ''}</button>
-            <div style="min-width:0"><div class="name">${esc(p.name)}</div><div class="row" style="gap:8px;margin-top:2px;flex-wrap:wrap"><span class="chip">${JENIS[p.type]}</span>${st ? `<span class="muted num">Cicilan ke-${st.ke} dari ${c.tenor}</span>` : ''}${p.cardId ? `<span class="muted num">Tagihan bulan lalu, anggaran ${rp(p.amount)}</span>${over > 0 ? `<span class="over num">Lebih ${rp(over)}</span>` : ''}` : ''}${a.done ? '<span class="muted">Sudah ditransfer</span>' : ''}</div></div>
-            <input id="al-${p.id}" class="money" inputmode="numeric" value="${nf.format(a.amount)}" data-alloc="${p.id}" aria-label="Nominal ${esc(p.name)}"></div>`; }).join('')}</div></div>
+        <div class="card"><div class="card-h"><h2>2. Bagi ke pos dan centang</h2><div class="row" style="gap:8px;flex-wrap:wrap">${missing.length ? `<button class="btn sm" data-act="add-missing">+ Tambah ${missing.length} pos yang belum ada</button>` : ''}<button class="btn sm" data-act="add" data-kind="pos">+ Pos</button><button class="btn sm ${sorting ? 'primary' : ''}" data-act="sort">${sorting ? 'Selesai' : 'Geser urutan'}</button></div></div>
+          ${sorting ? sortList(rows) : `<div class="list">${rows.map(row).join('')}</div>`}
+          ${lama.length ? `<h2 style="margin:18px 0 4px">Uang teman yang belum balik</h2><div class="list">${lama.map(x => { const c = S.cards.find(k => k.id === x.cardId); return `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div style="min-width:0"><div class="name num">${rp(x.t.n)}</div><span class="muted">${esc(c ? c.name : 'Kartu kredit')}, ${labelM(x.m)}</span></div><button class="btn sm" data-act="tl-back" data-id="${x.key}" data-v="${x.m}">Sudah balik</button></div>`; }).join('')}</div>` : ''}</div>
 
-        <div class="card"><div class="card-h"><h2>3. Update saldo akhir bulan</h2><button class="btn sm" data-act="copy-bal">Salin saldo bulan lalu</button></div>
-          <p class="muted" style="margin:-6px 0 8px">Cukup sekali sebulan. Angka ini yang membentuk grafik pertumbuhan.</p>
-          <div class="list">${S.accounts.map(a => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div style="min-width:0"><div class="name">${esc(a.name)}</div><div class="row" style="gap:8px;flex-wrap:wrap"><span class="chip">${AKUN[a.type]}</span>${a.forCicilan ? '<span class="chip">Untuk cicilan</span>' : ''}<span class="muted num">Bulan lalu ${prevB[a.id] != null ? rp(prevB[a.id]) : '-'}</span></div></div><input id="bal-${a.id}" class="money" inputmode="numeric" placeholder="Isi saldo" value="${rec.balances[a.id] != null ? nf.format(rec.balances[a.id]) : ''}" data-bal="${a.id}" aria-label="Saldo ${esc(a.name)}"></div>`).join('')}</div>
-          ${S.cards.length ? `<h2 style="margin:18px 0 4px">Pemakaian kartu kredit berjalan</h2><p class="muted" style="margin:0 0 4px">Belanja CC yang belum ditagih. Ini jadi tagihan bulan depan dan dihitung sebagai beban masa depan.</p>
-          <div class="list">${S.cards.map(c => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div style="min-width:0"><div class="name">${esc(c.name)}</div><span class="chip">Kartu kredit</span></div><input id="ccu-${c.id}" class="money" inputmode="numeric" placeholder="Isi pemakaian" value="${rec.ccUsage && rec.ccUsage[c.id] != null ? nf.format(rec.ccUsage[c.id]) : ''}" data-ccu="${c.id}" aria-label="Pemakaian ${esc(c.name)}"></div>`).join('')}</div>` : ''}
+        <div class="card"><div class="card-h"><h2>3. Saldo simpanan</h2><button class="btn sm" data-act="copy-bal">Salin saldo bulan lalu</button></div>
+          <p class="muted" style="margin:-6px 0 8px">Isi sekali sebulan, setelah tabungan bulan ini ditransfer. Angka ini yang membentuk grafik pertumbuhan.</p>
+          <div class="list">${S.accounts.filter(a => live(a, m)).map(a => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div style="min-width:0"><div class="name">${esc(a.name)}</div><div class="row" style="gap:8px;flex-wrap:wrap"><span class="chip">${AKUN[a.type]}</span>${a.forCicilan ? '<span class="chip">Untuk cicilan</span>' : ''}<span class="muted num">Bulan lalu ${prevB[a.id] != null ? rp(prevB[a.id]) : '-'}</span></div></div><input id="bal-${a.id}" class="money" inputmode="numeric" placeholder="Isi saldo" value="${rec.balances[a.id] != null ? nf.format(rec.balances[a.id]) : ''}" data-bal="${a.id}" aria-label="Saldo ${esc(a.name)}"></div>`).join('')}</div>
+          ${cardsAt(m).length ? `<h2 style="margin:18px 0 4px">Pemakaian kartu kredit berjalan</h2><p class="muted" style="margin:0 0 4px">Isi belanja yang belum ditagih saja, bukan limit yang terpakai. Ini jadi tagihan bulan depan. Kalau tagihan bulan ini belum dibayar penuh, tambahkan sisanya di sini.</p>
+          <div class="list">${cardsAt(m).map(c => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div style="min-width:0"><div class="name">${esc(c.name)}</div><span class="chip">Kartu kredit</span></div><input id="ccu-${c.id}" class="money" inputmode="numeric" placeholder="Isi pemakaian" value="${rec.ccUsage && rec.ccUsage[c.id] != null ? nf.format(rec.ccUsage[c.id]) : ''}" data-ccu="${c.id}" aria-label="Pemakaian ${esc(c.name)}"><div class="extra flush">${S.months[addM(m, 1)] ? (rec.tl && rec.tl[c.id] && rec.tl[c.id].n ? `<span class="muted">Uang teman ${rp(rec.tl[c.id].n)} sudah pindah ke tagihan ${labelM(addM(m, 1))}.</span>` : '') : talang('u:' + c.id, (rec.tl || {})[c.id], 'Di dalamnya uang teman')}</div></div>`).join('')}</div>` : ''}
           ${noteBox(m)}
           <div class="row" style="justify-content:space-between;margin-top:14px;flex-wrap:wrap"><span class="muted num">Total simpanan: <b>${rp(totalAt(m, true) || 0)}</b></span>
           <button class="btn ${rec.closed ? '' : 'primary'}" data-act="close-month">${rec.closed ? 'Buka lagi bulan ini' : 'Tutup bulan ' + BULAN[parseYM(m).m - 1]}</button></div></div>`;
@@ -1028,27 +1309,25 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
         <div class="head"><div><h1>Cicilan dan simpanan</h1><p class="sub">Beban masa depan = sisa semua cicilan aktif + pemakaian kartu kredit yang belum dibayar.</p></div>
           <div class="seg" role="group" aria-label="Horizon beban"><button class="${S.settings.horizon === 'semua' ? 'on' : ''}" data-act="hz" data-v="semua">Semua sisa tenor</button><button class="${S.settings.horizon === '12' ? 'on' : ''}" data-act="hz" data-v="12">12 bulan ke depan</button></div></div>
         <div class="grid3">
-          <div class="card kpi"><div class="label">Beban masa depan</div><div class="val num">${rp(beban)}</div><div class="note num">Cicilan ${rp(bebanCicilan(CUR))}, kartu kredit ${rp(ccDebt(CUR))}</div></div>
-          <div class="card kpi"><div class="label">Deposito untuk cicilan</div><div class="val num">${rp(dep)}</div></div>
-          <div class="card kpi"><div class="label">Cakupan cicilan</div><div class="val num">${beban ? Math.round(dep / beban * 100) : 100}%</div><div class="prog" style="margin-top:10px"><span style="width:${Math.min(100, beban ? dep / beban * 100 : 100)}%"></span></div><div class="note">${dep >= beban ? 'Semua beban sudah tertutup deposito.' : 'Kurang ' + rp(beban - dep) + ' untuk menutup semua beban.'}</div></div>
+          <div class="card kpi"><div class="label">Beban masa depan</div><div class="val num">${rp(beban)}</div><div class="note num">Cicilan ${rp(bebanCicilan(CUR))}, kartu kredit ${rp(ccDebt(CUR))}${unpaidNow(CUR) ? `. Termasuk ${rp(unpaidNow(CUR))} yang belum dicentang lunas` : ''}</div></div>
+          <div class="card kpi"><div class="label">Simpanan untuk cicilan</div><div class="val num">${rp(dep)}</div></div>
+          <div class="card kpi"><div class="label">Cakupan beban</div><div class="val num">${beban ? Math.round(dep / beban * 100) : 100}%</div><div class="prog" style="margin-top:10px"><span style="width:${Math.min(100, beban ? dep / beban * 100 : 100)}%"></span></div><div class="note">${dep >= beban ? 'Cicilan dan kartu kredit sudah tertutup simpanan.' : 'Kurang ' + rp(beban - dep) + ' untuk menutup cicilan dan kartu kredit.'}</div></div>
         </div>
-        <div class="card"><div class="card-h"><h2>Cicilan</h2></div>
-          <div class="scroll-x"><table><thead><tr><th>Nama</th><th>Per bulan</th><th>Progres</th><th>Sisa bulan</th><th>Sisa nominal</th><th>Tanggal bayar</th><th></th></tr></thead><tbody>
-          ${S.cicilan.map(c => { const st = cicilanState(c, CUR); return `<tr><td><b>${esc(c.name)}</b><div class="muted">Mulai ${labelM(c.start)}</div></td><td class="num">${rp(c.perBulan)}</td><td class="num">${st.ke}/${c.tenor}</td><td class="num">${st.sisa}</td><td class="num"><b>${rp(st.sisa * c.perBulan)}</b></td><td><input class="day" id="dc-${c.id}" type="number" inputmode="numeric" min="1" max="31" placeholder="Tgl" value="${c.dueDay || ''}" data-due="cicilan:${c.id}" aria-label="Tanggal bayar ${esc(c.name)}"></td><td><button class="btn sm ghost" data-act="del-cic" data-id="${c.id}" aria-label="Hapus">✕</button></td></tr>`; }).join('')}
+        <div class="card"><div class="card-h"><h2>Cicilan</h2><button class="btn sm primary" data-act="add" data-kind="cicilan">+ Tambah cicilan</button></div>
+          <div class="scroll-x"><table><thead><tr><th>Nama</th><th>Per bulan</th><th>Bulan ini</th><th>Sisa setelah bulan ini</th><th>Sisa nominal</th><th>Tanggal bayar</th></tr></thead><tbody>
+          ${S.cicilan.filter(kept).map(c => { const st = cicilanState(c, CUR); return `<tr><td>${nameCell('cicilan', c)}<div class="muted">${st.via ? 'Ikut tagihan ' + esc(st.card.name) : 'Dibayar terpisah'}</div></td><td class="num">${rp(st.per)}</td><td class="num">${st.ke ? st.active ? `Ke-${st.ke} dari ${st.tenor}` : 'Lunas' : 'Mulai ' + labelM(c.start)}</td><td class="num">${st.ke ? st.sisa + ' kali' : st.tenor + ' kali'}</td><td class="num"><b>${rp((st.ke ? st.sisa : st.tenor) * st.per)}</b></td><td class="num">${st.via ? '-' : c.dueDay || '-'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">Belum ada cicilan.</td></tr>'}
           </tbody></table></div>
-          <form class="form-row" id="f-cic" style="margin-top:14px"><input id="cn" placeholder="Nama cicilan" required style="flex:1 1 160px"><input id="ca" class="money" inputmode="numeric" placeholder="Per bulan" required><input id="ct" type="number" min="1" placeholder="Tenor (bln)" style="width:120px" required><input id="cd" type="number" min="1" max="31" placeholder="Tgl bayar" style="width:120px"><input id="cs" type="month" value="${CUR}" aria-label="Bulan mulai"><button class="btn primary">Tambah cicilan</button></form>
-          <p class="muted" style="margin:8px 0 0">Cicilan baru otomatis jadi pos di layar Gajian.</p></div>
-        <div class="card"><div class="card-h"><h2>Kartu kredit</h2></div>
-          <div class="scroll-x"><table><thead><tr><th>Kartu</th><th>Anggaran per bulan</th><th>Tagihan bulan ini</th><th>Pemakaian berjalan</th><th>Limit</th><th>Jatuh tempo</th><th></th></tr></thead><tbody>
-          ${S.cards.map(c => { const p = S.pos.find(q => q.cardId === c.id); const r0 = S.months[CUR]; const bill = p && r0 && r0.alloc[p.id] ? r0.alloc[p.id].amount : 0; const use = ccUsageAt(CUR)[c.id] || 0; return `<tr><td><b>${esc(c.name)}</b></td><td class="num">${p ? rp(p.amount) : '-'}</td><td class="num ${p && bill > p.amount ? 'neg' : ''}">${rp(bill)}</td><td class="num">${rp(use)}</td><td class="num">${c.limit ? rp(c.limit) : '-'}</td><td><input class="day" id="dk-${c.id}" type="number" inputmode="numeric" min="1" max="31" placeholder="Tgl" value="${c.dueDay || ''}" data-due="cards:${c.id}" aria-label="Tanggal jatuh tempo ${esc(c.name)}"></td><td><button class="btn sm ghost" data-act="del-card" data-id="${c.id}" aria-label="Hapus">✕</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Belum ada kartu kredit.</td></tr>'}
+          <p class="muted" style="margin:8px 0 0">Cicilan yang ikut tagihan kartu tetap jalan progresnya, tapi uangnya cuma dihitung sekali lewat tagihan kartu.</p></div>
+        <div class="card"><div class="card-h"><h2>Kartu kredit</h2><button class="btn sm primary" data-act="add" data-kind="cards">+ Tambah kartu</button></div>
+          <div class="scroll-x"><table><thead><tr><th>Kartu</th><th>Anggaran per bulan</th><th>Tagihan bulan ini</th><th>Pemakaian berjalan</th><th>Uang teman</th><th>Limit</th><th>Jatuh tempo</th></tr></thead><tbody>
+          ${S.cards.filter(kept).map(c => { const p = cardPos(c.id), r0 = S.months[CUR], a = p && r0 && r0.alloc[p.id], bill = a ? a.amount : 0, u = cardUse(c.id, CUR), belum = owed(CUR, c.id); return `<tr><td>${nameCell('cards', c)}</td><td class="num">${p ? rp(p.amount) : '-'}</td><td class="num ${p && bill - (a && a.tl && a.tl.n || 0) > p.amount ? 'neg' : ''}">${rp(bill)}</td><td class="num">${u ? rp(u.n) : 'Belum diisi'}</td><td class="num">${belum ? rp(belum) + ' belum balik' : '-'}</td><td class="num">${c.limit ? rp(c.limit) : '-'}</td><td class="num">${c.dueDay || '-'}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Belum ada kartu kredit.</td></tr>'}
           </tbody></table></div>
-          <form class="form-row" id="f-card" style="margin-top:14px"><input id="kn" placeholder="Nama kartu" required style="flex:1 1 160px"><input id="kb" class="money" inputmode="numeric" placeholder="Anggaran/bulan" required><input id="kl" class="money" inputmode="numeric" placeholder="Limit"><input id="kd" type="number" min="1" max="31" placeholder="Tgl jatuh tempo" style="width:170px"><button class="btn primary">Tambah kartu</button></form>
           <p class="muted" style="margin:8px 0 0">Anggaran adalah batas belanja CC yang kamu izinkan per bulan. Tagihan di atas anggaran ditandai merah karena memakan jatah tabungan.</p></div>
-        <div class="card"><div class="card-h"><h2>Akun simpanan</h2><span class="muted">Saldo per ${lb.month ? labelM(lb.month) : '-'}</span></div>
-          <div class="scroll-x"><table><thead><tr><th>Akun</th><th>Jenis</th><th>Untuk cicilan</th><th>Saldo</th><th>Jatuh tempo</th><th></th></tr></thead><tbody>
-          ${S.accounts.map(a => `<tr><td><b>${esc(a.name)}</b></td><td>${AKUN[a.type]}</td><td><button class="check ${a.forCicilan ? 'on' : ''}" data-act="for-cic" data-id="${a.id}" aria-pressed="${!!a.forCicilan}" aria-label="Cadangkan untuk cicilan">${a.forCicilan ? CHECK : ''}</button></td><td class="num"><b>${rp(lb.balances[a.id] || 0)}</b></td><td>${a.type === 'deposito' ? `<input id="da-${a.id}" type="month" placeholder="2027-01" value="${esc(a.jatuhTempo || '')}" data-due="accounts:${a.id}" aria-label="Bulan jatuh tempo ${esc(a.name)}">` : '-'}</td><td><button class="btn sm ghost" data-act="del-acc" data-id="${a.id}" aria-label="Hapus">✕</button></td></tr>`).join('')}
+        <div class="card"><div class="card-h"><h2>Akun simpanan</h2><button class="btn sm primary" data-act="add" data-kind="accounts">+ Tambah akun</button></div>
+          <div class="scroll-x"><table><thead><tr><th>Akun</th><th>Jenis</th><th>Untuk cicilan</th><th>Saldo${lb.month ? ' ' + labelM(lb.month) : ''}</th><th>Jatuh tempo</th></tr></thead><tbody>
+          ${S.accounts.filter(kept).map(a => `<tr><td>${nameCell('accounts', a)}</td><td>${AKUN[a.type]}</td><td>${a.forCicilan ? 'Ya' : '-'}</td><td class="num"><b>${lb.balances[a.id] != null ? rp(lb.balances[a.id]) : 'Belum diisi'}</b></td><td>${a.type === 'deposito' && a.jatuhTempo ? labelM(a.jatuhTempo) : '-'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Belum ada akun.</td></tr>'}
           </tbody></table></div>
-          <form class="form-row" id="f-acc" style="margin-top:14px"><input id="an" placeholder="Nama akun, misal Deposito BRI" required style="flex:1 1 200px"><select id="at" aria-label="Jenis akun"><option value="tabungan">Tabungan</option><option value="deposito">Deposito</option><option value="investasi">Investasi</option></select><button class="btn primary">Tambah akun</button></form></div>`;
+          <p class="muted" style="margin:8px 0 0">Saldo diisi dan diubah di layar Gajian, langkah 3.</p></div>`;
     },
 
     tahunan() {
@@ -1057,23 +1336,24 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
       const all = year === 'semua', ys = yearSeries(year), prev = all ? { total: [] } : yearSeries(year - 1), title = all ? 'semua tahun' : year;
       const idx = ys.total.map((v, i) => v != null ? i : -1).filter(i => i >= 0);
       const first = idx.length ? ys.total[idx[0]] : 0, last = idx.length ? ys.total[idx[idx.length - 1]] : 0;
-      const prevEnd = prev.total.filter(v => v != null).pop();
+      const prevI = prev.total.map((v, i) => v != null ? i : -1).filter(i => i >= 0).pop(), prevEnd = prevI == null ? null : prev.total[prevI], prevM = prevI == null ? null : prev.months[prevI];
       const base = prevEnd != null ? prevEnd : first;
-      const growth = last - base;
+      const lastM = idx.length ? ys.months[idx[idx.length - 1]] : null, baseM = prevM || (idx.length ? ys.months[idx[0]] : null);
+      const awal = lastM ? opening(baseM, lastM) : 0, growth = last - base - awal;
       const realLast = idx.length ? ys.real[idx[idx.length - 1]] : 0;
       $view.innerHTML = `${sampleBar()}
         <div class="head"><div><h1>Pertumbuhan simpanan</h1><p class="sub">Dari saldo akhir yang kamu isi setiap bulan.</p></div>
           <div class="scroll-x" style="max-width:100%"><div class="seg" role="group" aria-label="Pilih tahun">${years.length > 1 ? `<button class="${all ? 'on' : ''}" data-act="year" data-v="semua">Semua</button>` : ''}${years.slice().reverse().map(y => `<button class="${y === year ? 'on' : ''}" data-act="year" data-v="${y}">${y}</button>`).join('')}</div></div></div>
         <div class="grid3">
           <div class="card kpi"><div class="label">Simpanan ${!idx.length ? title : BLN[parseYM(ys.months[idx[idx.length - 1]]).m - 1] + ' ' + parseYM(ys.months[idx[idx.length - 1]]).y}</div><div class="val num">${rp(last)}</div></div>
-          <div class="card kpi"><div class="label">Pertumbuhan ${title}</div><div class="val num ${growth < 0 ? 'neg' : ''}">${growth >= 0 ? '+' : ''}${rp(growth)}</div><div class="note">${prevEnd != null ? 'Dibanding akhir ' + (year - 1) : all ? 'Sejak bulan pertama tercatat' : 'Dibanding awal tahun'}${base ? ', ' + (growth >= 0 ? 'naik ' : 'turun ') + Math.abs(Math.round(growth / base * 100)) + '%' : ''}</div></div>
+          <div class="card kpi"><div class="label">Pertumbuhan ${title}</div><div class="val num ${growth < 0 ? 'neg' : ''}">${growth >= 0 ? '+' : ''}${rp(growth)}</div><div class="note">${prevEnd != null ? 'Dibanding akhir ' + (year - 1) : all ? 'Sejak bulan pertama tercatat' : 'Dibanding awal tahun'}${base ? ', ' + (growth >= 0 ? 'naik ' : 'turun ') + Math.abs(Math.round(growth / base * 100)) + '%' : ''}${awal ? `. Saldo awal akun baru ${rp(awal)} tidak dihitung` : ''}</div></div>
           <div class="card kpi"><div class="label">Real saving terakhir</div><div class="val num">${rp(realLast)}</div></div>
         </div>
         <div class="card"><div class="card-h"><h2>Simpanan per bulan, ${title}</h2><div class="legend"><span><i style="background:var(--series-1)"></i>Total simpanan</span><span><i style="background:var(--series-2)"></i>Real saving</span><span><i class="band"></i>Beban masa depan</span></div></div>
           <div class="chart-wrap" id="ch2"></div>
-          <p class="muted" style="margin:8px 0 0">Jarak antara dua garis adalah beban masa depan. Jarak ini menyempit setiap bulan selama cicilan berjalan.</p></div>
+          <p class="muted" style="margin:8px 0 0">Jarak antara dua garis adalah beban masa depan. Jarak ini menyempit setiap kali cicilan dan tagihan kamu centang lunas.</p></div>
         ${all ? yearTable(years) : `<div class="card"><div class="card-h"><h2>Tabel</h2></div><div class="scroll-x"><table><thead><tr><th>Bulan</th><th>Total simpanan</th><th>Beban masa depan</th><th>Real saving</th><th>Perubahan</th></tr></thead><tbody>
-          ${ys.months.map((m, i) => ys.total[i] == null ? '' : `<tr><td>${BULAN[i]}</td><td class="num">${rp(ys.total[i])}</td><td class="num">${rp(ys.total[i] - ys.real[i])}</td><td class="num"><b>${rp(ys.real[i])}</b></td><td class="num">${(() => { const p = i ? ys.total[i - 1] : prevEnd; if (p == null) return '-'; const d = ys.total[i] - p; return (d >= 0 ? '+' : '') + rp(d); })()}</td></tr>`).join('')}
+          ${ys.months.map((m, i) => ys.total[i] == null ? '' : `<tr><td>${BULAN[i]}</td><td class="num">${rp(ys.total[i])}</td><td class="num">${rp(ys.total[i] - ys.real[i])}</td><td class="num"><b>${rp(ys.real[i])}</b></td><td class="num">${(() => { const from = addM(m, -1); if (totalAt(from, true) == null) return '-'; const d = grown(from, m); return (d >= 0 ? '+' : '') + rp(d); })()}</td></tr>`).join('')}
         </tbody></table></div></div>`}
         ${storyCard(ys.months)}`;
       lineChart(document.getElementById('ch2'), all ? ys.months.map(m => parseYM(m).m === 1 ? String(parseYM(m).y) : '') : BLN, [
@@ -1087,10 +1367,11 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
         <div class="head"><div><h1>Pengaturan</h1><p class="sub">Pos ini jadi template setiap kamu memulai bulan baru.</p></div></div>
         <div class="card"><div class="card-h"><h2>Tanggal gajian</h2></div><div class="form-row"><input id="payday" type="number" min="1" max="31" value="${S.settings.payday}" style="width:90px" aria-label="Tanggal gajian"><span class="muted">setiap bulan</span></div></div>
         <div class="card"><div class="card-h"><h2>Batas aman tabungan</h2></div><div class="form-row"><label class="row" style="gap:8px"><input type="checkbox" id="bantalan" ${S.settings.bantalan ? 'checked' : ''}> Tampilkan di Ringkasan</label><input id="aman" type="number" inputmode="numeric" min="1" max="60" value="${S.settings.aman}" style="width:80px" aria-label="Batas aman dalam bulan"><span class="muted">bulan biaya hidup</span></div></div>
-        <div class="card"><div class="card-h"><h2>Pos</h2></div>
-          <div class="list">${S.pos.map(p => `<div class="item pos-row" style="grid-template-columns:minmax(0,1fr) auto auto 32px"><input id="pn-${p.id}" value="${esc(p.name)}" data-pos-name="${p.id}" aria-label="Nama pos"><select id="pt-${p.id}" data-pos-type="${p.id}" aria-label="Jenis pos" ${p.cicilanId ? 'disabled' : ''}>${Object.entries(JENIS).map(([k, v]) => `<option value="${k}" ${k === p.type ? 'selected' : ''}>${v}</option>`).join('')}</select><input id="pa-${p.id}" class="money" inputmode="numeric" value="${nf.format(p.amount)}" data-pos-amt="${p.id}" aria-label="Nominal default"><button class="btn sm ghost" data-act="del-pos" data-id="${p.id}" aria-label="Hapus pos">✕</button></div>`).join('')}</div>
-          <form class="form-row" id="f-pos" style="margin-top:14px"><input id="npn" placeholder="Nama pos baru" required style="flex:1 1 180px"><select id="npt" aria-label="Jenis">${Object.entries(JENIS).filter(([k]) => k !== 'cicilan').map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><input id="npa" class="money" inputmode="numeric" placeholder="Nominal" required><button class="btn primary">Tambah pos</button></form>
-          <p class="muted" style="margin:8px 0 0">Pos cicilan dibuat dari halaman Cicilan dan simpanan.</p></div>
+        <div class="card"><div class="card-h"><h2>Pos</h2><button class="btn sm ${sorting ? 'primary' : ''}" data-act="sort">${sorting ? 'Selesai' : 'Geser urutan'}</button></div>
+          ${sorting ? sortList(S.pos.filter(kept)) : `<div class="list">${S.pos.filter(kept).map(p => { const kind = p.cicilanId ? 'cicilan' : p.cardId ? 'cards' : ''; return `<div class="item pos-row" style="grid-template-columns:minmax(0,1fr) auto auto auto">${kind === 'cicilan' ? `<div class="name">${esc(p.name)}</div><span class="chip">Cicilan</span><span class="num" style="text-align:right">${rp(p.amount)}</span>` : `<input id="pn-${p.id}" value="${esc(p.name)}" data-pos-name="${p.id}" aria-label="Nama pos">${kind ? '<span class="chip">Kartu kredit</span>' : `<select id="pt-${p.id}" data-pos-type="${p.id}" aria-label="Jenis pos">${typeOptions(p.type)}</select>`}<input id="pa-${p.id}" class="money" inputmode="numeric" value="${nf.format(p.amount)}" data-pos-amt="${p.id}" aria-label="${kind ? 'Anggaran' : 'Nominal'} ${esc(p.name)}">`}${kind ? `<button class="btn sm ghost" data-act="edit" data-kind="${kind}" data-id="${p.cicilanId || p.cardId}">Ubah</button>` : `<button class="btn sm ghost" data-act="del-pos" data-id="${p.id}" aria-label="Hapus pos ${esc(p.name)}">✕</button>`}</div>`; }).join('')}</div>`}
+          <form class="form-row" id="f-pos" style="margin-top:14px"><input id="npn" placeholder="Nama pos baru" required style="flex:1 1 180px"><select id="npt" aria-label="Jenis">${typeOptions('kebutuhan')}</select><input id="npa" class="money" inputmode="numeric" placeholder="Nominal" required><button class="btn primary">Tambah pos</button></form>
+          <p class="muted" style="margin:8px 0 0">Nominal yang diubah di sini dipakai mulai gajian bulan berikutnya. Untuk bulan ini, ubah di layar Gajian. Pos cicilan dan kartu dibuat dari halaman Cicilan.</p></div>
+        ${LISTS.some(k => S[k].some(x => !kept(x) && !(k === 'pos' && (x.cicilanId || x.cardId)))) ? `<div class="card"><div class="card-h"><h2>Arsip</h2></div><p class="muted" style="margin:-6px 0 8px">Sudah dihapus, tapi laporan bulan lama tetap memakainya.</p><div class="list">${LISTS.flatMap(k => S[k].filter(x => !kept(x) && !(k === 'pos' && (x.cicilanId || x.cardId))).map(x => `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div style="min-width:0"><div class="name">${esc(x.name)}</div><span class="muted">${KIND[k]}, sampai ${labelM(addM(x.arsip, -1))}</span></div><button class="btn sm" data-act="restore" data-kind="${k}" data-id="${x.id}">Pakai lagi</button></div>`)).join('')}</div></div>` : ''}
         <div class="card"><div class="card-h"><h2>Cadangan data</h2></div>
           <p class="muted" style="margin-top:-6px">${CLAUDE ? 'Data tersimpan di akun Claude kamu dan sama di semua device.' : ONLINE ? 'Data tersimpan di Google Sheet pemilik laporan. Sheet "Rekap" bisa dibaca langsung tanpa aplikasi ini.' : 'Ini mode contoh, tidak ada yang disimpan.'} Salin teks di bawah dan simpan di catatan atau file untuk cadangan, lalu tempel kembali untuk memulihkan.</p>
           <textarea id="dump" aria-label="Data JSON">${esc(JSON.stringify(S))}</textarea>
@@ -1103,7 +1384,7 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
 
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (!typing()) keepRender(); }, 200); });
   /* Render ulang tanpa menghapus isian yang sedang diketik */
-  const DRAFTS = ['cn', 'ca', 'ct', 'cd', 'cs', 'kn', 'kb', 'kl', 'kd', 'an', 'at', 'npn', 'npt', 'npa'];
+  const DRAFTS = ['npn', 'npt', 'npa'];
   let pointer = false, waiting = false;
   function typing() { const a = document.activeElement; return !!a && $view.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); }
   function drafts() { const d = {}; DRAFTS.forEach(i => { const e = document.getElementById(i); if (e) d[i] = e.value; }); return d; }
@@ -1125,7 +1406,7 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
     document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
     views[v]();
   }
-  window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { sorting = false; if ($dlg.open) $dlg.close(); render(); window.scrollTo(0, 0); });
 
   /* ---------- Events ---------- */
   function commit(msg) { save(); render(); if (msg) toast(msg); }
@@ -1138,19 +1419,31 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
       const label = b.textContent; b.dataset.sure = '1'; b.textContent = 'Data sekarang diganti. Ketuk lagi untuk lanjut';
       setTimeout(() => { delete b.dataset.sure; b.textContent = label; }, 4000); return;
     }
+    if (['del-item', 'del-pos'].includes(b.dataset.act) && !b.dataset.sure) {
+      const label = b.textContent; b.dataset.sure = '1'; b.textContent = 'Ketuk lagi'; setTimeout(() => { delete b.dataset.sure; b.textContent = label; }, 4000); return;
+    }
     const act = b.dataset.act, id = b.dataset.id, rec = S.months[gajianMonth];
     switch (act) {
       case 'm-prev': gajianMonth = addM(gajianMonth, -1); render(); break;
       case 'm-next': gajianMonth = addM(gajianMonth, 1); render(); break;
       case 'start-month': ensureMonth(gajianMonth); commit('Bulan ' + labelM(gajianMonth) + ' dimulai'); break;
-      case 'toggle': rec.alloc[id].done = !rec.alloc[id].done; commit(rec.alloc[id].done ? 'Ditandai sudah ditransfer' : null); break;
-      case 'add-income': rec.incomes.push({ id: uid(), name: 'Pemasukan lain', amount: 0 }); commit(); break;
+      case 'toggle': rec.alloc[id].done = !rec.alloc[id].done; if (!rec.alloc[id].done) delete rec.alloc[id].pre; commit(rec.alloc[id].done ? 'Dicentang' : null); break;
+      case 'pay': { const r = S.months[b.dataset.v], a = r && r.alloc[id]; if (a) { a.done = true; commit('Dicentang sudah dibayar'); } break; }
+      case 'edit': openForm(b.dataset.kind, id); break;
+      case 'add': openForm(b.dataset.kind); break;
+      case 'close-form': $dlg.close(); break;
+      case 'del-item': { const e = editing; $dlg.close(); if (e) commit(removeItem(e.kind, e.id) ? 'Dihapus. Bulan lama tetap tercatat' : 'Dihapus'); break; }
+      case 'restore': { const x = S[b.dataset.kind].find(q => q.id === id); [x, ...S.pos.filter(p => x && (p.cicilanId === id || p.cardId === id))].forEach(q => { if (q) { delete q.arsip; delete q.stop; } }); commit('Dipakai lagi'); break; }
+      case 'sort': sorting = !sorting; render(); break;
+      case 'move': { const ids = sortIds(), i = ids.indexOf(id), j = i + Number(b.dataset.v); if (i < 0 || j < 0 || j >= ids.length) break; [ids[i], ids[j]] = [ids[j], ids[i]]; applyOrder(ids); commit(); break; }
+      case 'talang': { const t = tlAt(rec, id, true); t.open = true; render(); delete t.open; const i = document.getElementById('tl-' + id); if (i) i.focus(); break; }
+      case 'tl-back': { const r = S.months[b.dataset.v], t = r && tlAt(r, id); if (t) { t.back = gajianMonth; delete t.pre; commit('Uang teman ditandai sudah balik'); } break; }
+      case 'add-income': rec.incomes.push({ id: uid(), name: 'Pemasukan lain', amount: 0, sekali: true }); commit(); break;
       case 'del-income': rec.incomes = rec.incomes.filter(x => x.id !== id); commit(); break;
-      case 'add-missing': activePos(S, gajianMonth).forEach(p => { if (!rec.alloc[p.id]) rec.alloc[p.id] = { amount: p.amount, done: false }; }); commit('Pos ditambahkan'); break;
-      case 'copy-bal': { const pb = lastBalances(addM(gajianMonth, -1)).balances; rec.balances = { ...pb }; commit('Saldo bulan lalu disalin'); break; }
+      case 'add-missing': activePos(S, gajianMonth).forEach(p => { if (!rec.alloc[p.id]) rec.alloc[p.id] = { amount: p.cicilanId ? cicilanState(S.cicilan.find(c => c.id === p.cicilanId), gajianMonth).per : p.amount, done: false }; }); commit('Pos ditambahkan'); break;
+      case 'copy-bal': { const pb = lastBalances(addM(gajianMonth, -1)).balances; for (const k in pb) if (rec.balances[k] == null && live(S.accounts.find(a => a.id === k), gajianMonth)) rec.balances[k] = pb[k]; commit('Saldo bulan lalu disalin ke yang masih kosong'); break; }
       case 'close-month': rec.closed = !rec.closed; commit(rec.closed ? 'Bulan ditutup' : 'Bulan dibuka lagi'); break;
-      case 'take-save': { const sp = savePos(rec); const inc = rec.incomes.reduce((a, x) => a + x.amount, 0); const used = Object.values(rec.alloc).reduce((a, x) => a + x.amount, 0); const need = used - inc; if (sp && need > 0) { rec.alloc[sp.id].amount = Math.max(0, rec.alloc[sp.id].amount - need); commit(sp.name + ' disesuaikan'); } break; }
-      case 'del-card': S.cards = S.cards.filter(c => c.id !== id); S.pos = S.pos.filter(p => p.cardId !== id); commit('Kartu dihapus'); break;
+      case 'take-save': { const sp = savePos(gajianMonth), need = -money(gajianMonth).left, a = sp && rec.alloc[sp.id]; if (a && need > 0) { if (a.base == null) a.base = a.amount; a.amount = Math.max(0, a.amount - need); commit(sp.name + ' disesuaikan untuk bulan ini'); } break; }
       case 'reason': { const n = (rec.note || '').trim(); rec.note = n ? n + ', ' + b.dataset.v.toLowerCase() : b.dataset.v; commit(); break; }
       case 'go-month': gajianMonth = b.dataset.v; location.hash = '#gajian'; if (document.getElementById('note') === null) render(); setTimeout(() => { const n = document.getElementById('note'); if (n) { n.scrollIntoView({ block: 'center' }); n.focus({ preventScroll: true }); } }, 80); break;
       case 'copy-link': copyText(location.href.split('#')[0], 'Link disalin'); break;
@@ -1159,16 +1452,19 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
       case 'json': saveFile('pos-gajian-cadangan.json', JSON.stringify(S, null, 1)); break;
       case 'hz': S.settings.horizon = b.dataset.v; commit(); break;
       case 'year': year = b.dataset.v === 'semua' ? 'semua' : Number(b.dataset.v); render(); break;
-      case 'for-cic': { const a = S.accounts.find(x => x.id === id); a.forCicilan = !a.forCicilan; commit(); break; }
-      case 'del-cic': S.cicilan = S.cicilan.filter(c => c.id !== id); S.pos = S.pos.filter(p => p.cicilanId !== id); commit('Cicilan dihapus'); break;
-      case 'del-acc': S.accounts = S.accounts.filter(a => a.id !== id); S.pos.forEach(p => { if (p.accountId === id) delete p.accountId; }); commit('Akun dihapus'); break;
-      case 'del-pos': S.pos = S.pos.filter(p => p.id !== id); for (const k in S.months) if (!S.months[k].closed) delete S.months[k].alloc[id]; commit('Pos dihapus'); break;
+      case 'del-pos': commit(removeItem('pos', id) ? 'Dihapus. Bulan lama tetap tercatat' : 'Dihapus'); break;
       case 'clear-sample': S = blank(); gajianMonth = CUR; commit('Data contoh dihapus'); location.hash = '#gajian'; break;
       case 'reset': S = seed(); gajianMonth = CUR; commit('Data contoh dikembalikan'); break;
       case 'copy': { const t = document.getElementById('dump'); navigator.clipboard && navigator.clipboard.writeText(t.value).then(() => toast('Data disalin'), () => { t.select(); toast('Tekan Ctrl+C untuk menyalin'); }); if (!navigator.clipboard) { t.select(); toast('Tekan Ctrl+C untuk menyalin'); } break; }
       case 'import': importText(document.getElementById('dump').value); break;
     }
   });
+  // Catatan nalangin: 'a:<pos>' di tagihan, 'u:<kartu>' di pemakaian berjalan
+  function tlAt(rec, key, make) {
+    const id = key.slice(2), box = key[0] === 'a' ? rec.alloc[id] : (rec.tl || (make ? rec.tl = {} : null)), k = key[0] === 'a' ? 'tl' : id;
+    if (!box) return null;
+    return box[k] || (make ? box[k] = { n: 0 } : null);
+  }
   let dl = null; (async () => { try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) { dl = null; } })();
   function copyText(text, msg) {
     const old = () => { const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); toast(ok ? msg : 'Belum bisa menyalin di browser ini'); };
@@ -1196,15 +1492,13 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
   async function exportXlsx(m) {
     try { await loadXlsx(); } catch (e) { toast('Pembuat Excel belum termuat, coba lagi'); return; }
     const rec = S.months[m]; if (!rec) { toast('Bulan ini belum dimulai'); return; }
-    const inc = rec.incomes.reduce((a, x) => a + x.amount, 0);
-    const posList = S.pos.filter(p => rec.alloc[p.id]);
-    const alloc = posList.reduce((a, p) => a + rec.alloc[p.id].amount, 0);
+    const u = money(m), posList = u.list;
     const tot = totalAt(m, true), prevTot = totalAt(addM(m, -1), true);
     const L = tot != null && prevTot != null ? leakNumbers(m) : null;
     const ringkasan = [
       ['Report Pos Gajian', labelM(m)], [],
-      ['Pemasukan', inc], ['Sudah dibagi ke pos', alloc], ['Belum dialokasikan', inc - alloc],
-      ['Pos sudah ditransfer', posList.filter(p => rec.alloc[p.id].done).length + ' dari ' + posList.length], [],
+      ['Sisa uang bulan lalu', u.sisa], ['Pemasukan', u.inc], ['Uang balik dari teman', u.balik], ['Sudah dibagi ke pos', u.bagi], ['Belum dibagi', u.left],
+      ['Pos sudah beres', u.done + ' dari ' + posList.length], ['Uang harian setelah yang sudah dibayar', u.kini], ['Uang teman belum balik', owed(m)], [],
       ['Rencana nabung (tabungan, deposito, investasi)', plannedSaving(m)],
       ['Total simpanan akhir bulan', tot == null ? 'belum diisi' : tot],
       ['Kenaikan simpanan sebenarnya', L ? L.actual : '-'],
@@ -1214,13 +1508,13 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
       ['Real saving', tot == null ? '-' : tot - bebanAt(m)], [],
       ['Catatan', rec.note || '-']
     ];
-    const pos = [['Pos', 'Jenis', 'Nominal', 'Status']].concat(posList.map(p => [p.name, JENIS[p.type], rec.alloc[p.id].amount, rec.alloc[p.id].done ? 'Sudah ditransfer' : 'Belum']));
+    const pos = [['Pos', 'Jenis', 'Nominal', 'Status']].concat(posList.map(p => { const a = rec.alloc[p.id]; return [p.name, JENIS[typeOf(p, a)], a.amount, a.done ? (a.pre ? 'Sudah, pakai uang bulan lalu' : 'Sudah') : 'Belum']; }));
     const prevB = lastBalances(addM(m, -1)).balances;
-    const simp = [['Akun', 'Jenis', 'Saldo bulan lalu', 'Saldo akhir bulan', 'Perubahan']].concat(S.accounts.map(a => [a.name, AKUN[a.type], prevB[a.id] || 0, rec.balances[a.id] != null ? rec.balances[a.id] : '', rec.balances[a.id] != null ? rec.balances[a.id] - (prevB[a.id] || 0) : '']));
-    const cic = [['Cicilan', 'Per bulan', 'Cicilan ke', 'Tenor', 'Sisa bulan', 'Sisa nominal']].concat(S.cicilan.filter(c => diffM(m, c.start) >= 0).map(c => { const st = cicilanState(c, m); return [c.name, c.perBulan, st.ke, c.tenor, st.sisa, st.sisa * c.perBulan]; }));
-    const cc = [['Kartu', 'Anggaran', 'Tagihan dibayar bulan ini', 'Di atas anggaran', 'Pemakaian berjalan']].concat(S.cards.map(c => { const p = S.pos.find(q => q.cardId === c.id); const bill = p && rec.alloc[p.id] ? rec.alloc[p.id].amount : 0; return [c.name, p ? p.amount : 0, bill, Math.max(0, bill - (p ? p.amount : 0)), (rec.ccUsage || {})[c.id] || 0]; }));
+    const simp = [['Akun', 'Jenis', 'Saldo bulan lalu', 'Saldo akhir bulan', 'Perubahan']].concat(S.accounts.filter(a => live(a, m)).map(a => [a.name, AKUN[a.type], prevB[a.id] || 0, rec.balances[a.id] != null ? rec.balances[a.id] : '', rec.balances[a.id] != null ? rec.balances[a.id] - (prevB[a.id] || 0) : '']));
+    const cic = [['Cicilan', 'Per bulan', 'Cicilan ke', 'Tenor', 'Sisa setelah bulan ini', 'Sisa nominal', 'Cara bayar']].concat(cicAt(m).map(c => { const st = cicilanState(c, m); return [c.name, st.per, st.ke, st.tenor, st.sisa, st.sisa * st.per, st.via ? 'Ikut tagihan ' + st.card.name : 'Bayar sendiri']; }));
+    const cc = [['Kartu', 'Anggaran', 'Tagihan bulan ini', 'Di antaranya uang teman', 'Di atas anggaran', 'Pemakaian berjalan']].concat(S.cards.filter(c => live(c, m)).map(c => { const p = cardPos(c.id), a = p && rec.alloc[p.id], bill = a ? a.amount : 0, tl = a && a.tl && a.tl.n || 0, bud = p ? budgetOf(p, a) : 0; return [c.name, bud, bill, tl, Math.max(0, bill - tl - bud), (rec.ccUsage || {})[c.id] || 0]; }));
     const wb = XLSX.utils.book_new();
-    [['Ringkasan', ringkasan, [46, 18]], ['Pos', pos, [28, 14, 16, 18]], ['Simpanan', simp, [26, 12, 18, 18, 16]], ['Cicilan', cic, [22, 14, 12, 8, 12, 16]], ['Kartu kredit', cc, [24, 14, 24, 18, 20]]].forEach(([name, rows, w]) => {
+    [['Ringkasan', ringkasan, [46, 18]], ['Pos', pos, [28, 14, 16, 28]], ['Simpanan', simp, [26, 12, 18, 18, 16]], ['Cicilan', cic, [22, 14, 12, 8, 20, 16, 22]], ['Kartu kredit', cc, [24, 14, 18, 22, 18, 20]]].forEach(([name, rows, w]) => {
       const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = w.map(x => ({ wch: x }));
       for (const k in ws) { if (k[0] !== '!' && typeof ws[k].v === 'number' && Math.abs(ws[k].v) >= 1000) ws[k].z = '"Rp"#,##0;-"Rp"#,##0'; }
       XLSX.utils.book_append_sheet(wb, ws, name);
@@ -1237,18 +1531,23 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
     const t = e.target, d = t.dataset, rec = S.months[gajianMonth];
     try {
     if (t.id === 'file' && t.files[0]) { const r = new FileReader(); r.onload = () => importText(r.result); r.readAsText(t.files[0]); return; }
-    if (d.alloc) rec.alloc[d.alloc].amount = toNum(t.value);
+    if (d.alloc) setAmount(rec.alloc[d.alloc], S.pos.find(p => p.id === d.alloc), toNum(t.value));
+    else if (d.sisa) { if (t.value.trim() === '') delete rec.sisa; else rec.sisa = toNum(t.value); }
+    else if (d.pre) { if (t.checked) rec.alloc[d.pre].pre = true; else delete rec.alloc[d.pre].pre; }
+    else if (d.tl) { const x = tlAt(rec, d.tl, true); x.n = Math.max(0, toNum(t.value)); if (!x.n) { delete x.back; delete x.pre; } }
+    else if (d.tlback) { const x = tlAt(rec, d.tlback); if (t.checked) x.back = gajianMonth; else { delete x.back; delete x.pre; } }
+    else if (d.tlpre) { const x = tlAt(rec, d.tlpre); if (t.checked) x.pre = true; else delete x.pre; }
+    else if (d.incTetap) rec.incomes.find(x => x.id === d.incTetap).sekali = !t.checked;
     else if (d.incAmt) rec.incomes.find(x => x.id === d.incAmt).amount = toNum(t.value);
     else if (d.incName) rec.incomes.find(x => x.id === d.incName).name = t.value;
     else if (d.ccu) { rec.ccUsage = rec.ccUsage || {}; if (t.value.trim() === '') delete rec.ccUsage[d.ccu]; else rec.ccUsage[d.ccu] = toNum(t.value); }
     else if (d.bal) { if (t.value.trim() === '') delete rec.balances[d.bal]; else rec.balances[d.bal] = toNum(t.value); }
     else if (d.note) rec.note = t.value.trim();
-    else if (d.due) { const [list, id] = d.due.split(':'), x = S[list].find(q => q.id === id); if (list === 'accounts') x.jatuhTempo = /^\d{4}-(0[1-9]|1[0-2])$/.test(t.value) ? t.value : ''; else { const n = toNum(t.value); x.dueDay = n >= 1 && n <= 31 ? n : null; } }
     else if (t.id === 'bantalan') S.settings.bantalan = t.checked;
     else if (t.id === 'aman') S.settings.aman = Math.min(60, Math.max(1, toNum(t.value) || 6));
     else if (d.posName) S.pos.find(p => p.id === d.posName).name = t.value;
-    else if (d.posType) S.pos.find(p => p.id === d.posType).type = t.value;
-    else if (d.posAmt) S.pos.find(p => p.id === d.posAmt).amount = toNum(t.value);
+    else if (d.posType) { const p = S.pos.find(q => q.id === d.posType); freeze(p); p.type = t.value; }
+    else if (d.posAmt) { const p = S.pos.find(q => q.id === d.posAmt); freeze(p); p.amount = toNum(t.value); p.ubah = CUR; }
     else if (t.id === 'payday') S.settings.payday = Math.min(31, Math.max(1, toNum(t.value)));
     else return;
     } catch (err) { keepRender(); return; }   // barisnya baru dihapus dari device lain
@@ -1258,7 +1557,8 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
   document.addEventListener('input', e => {
     const t = e.target; if (!t.classList.contains('money')) return;
     const pos = t.value.length - t.selectionStart; const n = toNum(t.value);
-    t.value = t.value.trim() === '' ? '' : nf.format(n);
+    const sen = t.value.match(/,\d{0,2}$/);
+    t.value = t.value.trim() === '' ? '' : nf.format(n) + (sen ? sen[0] : '');
     const p = Math.max(0, t.value.length - pos); t.setSelectionRange(p, p);
   });
   document.addEventListener('submit', e => {
@@ -1276,22 +1576,10 @@ function safe_(v) { var s = String(v || '').slice(0, 1000); return /^[=+\-@']/.t
       api({ do: 'changePin', token, old, pin }).then(out => { if (out.token) { setToken(out.token); f.reset(); toast('PIN diganti'); } else if (out.error === 'auth') { setToken(''); pinScreen(); } else toast(pinError(out)); }, () => toast('Belum bisa tersambung. Coba lagi.'));
       return;
     }
-    if (f.id === 'f-cic') {
-      const id = uid(), name = f.querySelector('#cn').value.trim(), per = toNum(f.querySelector('#ca').value), tenor = toNum(f.querySelector('#ct').value), cs = f.querySelector('#cs').value, start = /^\d{4}-\d{2}$/.test(cs) ? cs : CUR;
-      if (!name || !per || !tenor) return;
-      S.cicilan.push({ id, name, perBulan: per, tenor, start, dueDay: toNum(f.querySelector('#cd').value) || null });
-      S.pos.push({ id: uid(), name, type: 'cicilan', amount: per, cicilanId: id });
-      commit('Cicilan ditambahkan');
-    } else if (f.id === 'f-card') {
-      const id = uid(), name = f.querySelector('#kn').value.trim(), budget = toNum(f.querySelector('#kb').value);
-      if (!name) return;
-      S.cards.push({ id, name, limit: toNum(f.querySelector('#kl').value), dueDay: toNum(f.querySelector('#kd').value) || null });
-      S.pos.push({ id: uid(), name: 'Bayar ' + name, type: 'kartu', amount: budget, cardId: id });
-      commit('Kartu ditambahkan');
-    } else if (f.id === 'f-acc') {
-      S.accounts.push({ id: uid(), name: f.querySelector('#an').value.trim(), type: f.querySelector('#at').value, forCicilan: false }); commit('Akun ditambahkan');
+    if (f.id === 'f-edit') {
+      if (editing) submitForm(f);
     } else if (f.id === 'f-pos') {
-      S.pos.push({ id: uid(), name: f.querySelector('#npn').value.trim(), type: f.querySelector('#npt').value, amount: toNum(f.querySelector('#npa').value) }); commit('Pos ditambahkan');
+      const p = { id: uid(), name: f.querySelector('#npn').value.trim(), type: f.querySelector('#npt').value, amount: toNum(f.querySelector('#npa').value) }; if (!p.name) return; S.pos.push(p); addToOpen(p, p.amount); commit('Pos ditambahkan');
     }
   });
 
